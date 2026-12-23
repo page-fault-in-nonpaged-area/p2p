@@ -141,6 +141,7 @@ admin_secret_file: /run/secrets/p2p/admin   # optional, but without it nobody ca
 - **A lower limit deletes nothing.** If p2p already holds more than a new limit allows, p2p-m starts, and refuses only the changes that FR-030 lets a limit refuse.
 - **A limit reaches the nodes only through the bundle.** A node has no setting for the size of the bundle, because it trusts the signature.
 - **Memory.** With the default limits and ordinary texts, p2p-m needs 2 GB of memory. An app or a lock with 16 KiB of metadata needs about 45 KB of it. No limit counts the metadata and the descriptions of all apps and locks together. So give p2p-m more memory if teams create tens of thousands of locks with long texts.
+- **Memory of policies and contracts.** p2p-m and every node keep each policy ready to run. An ordinary file needs about five times its size in memory, and a file with nothing but tiny functions about 35 times. A contract needs up to six times its size in p2p-m. The limits count only the size of the files, so an app that wants to do harm can fill the memory within its limits. This is one more reason to let only the network of the company reach p2p-m.
 
 ## 6. Files that the settings name
 
