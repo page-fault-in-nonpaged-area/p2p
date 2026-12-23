@@ -536,7 +536,7 @@ A question whose answer never arrived can still have a record. An answer without
 
 1. Only the attributes in 6.3 are allowed. A test fails if the code uses another one.
 2. Every text goes through `credential.Hide` (1.3), and is then cut after 1,024 bytes, between two characters.
-3. No log line holds the text of an error from another package. The program turns an error into `cause`, which has one of these values: `timeout`, `no_connection`, `wrong_certificate`, `http_status`, `disk_full`, `no_permission`, `not_found`, `io`, `wrong_form`, `wrong_signature`, `other`. Reason: errors of YAML, JSON, Starlark, and HTTP can hold values.
+3. No log line holds the text of an error from another package. The program turns an error into `cause`, which has one of these values: `timeout`, `no_connection`, `wrong_certificate`, `wrong_clock`, `http_status`, `disk_full`, `no_permission`, `not_found`, `io`, `wrong_form`, `wrong_signature`, `other`. Reason: errors of YAML, JSON, Starlark, and HTTP can hold values.
 4. No log line holds a header, a body, a query, a path of a request, a setting's value, a caller, a fact, a key, or an address of the storage or the receiver.
 5. The switches of the storage library that log requests stay off, also at `debug`.
 6. The errors of connections that the HTTP server reports by itself become one line at `debug` without their text: "A connection failed." with `count`, at most once each second. An error within the same second only raises `count` for the next line.
@@ -558,6 +558,7 @@ A question whose answer never arrived can still have a record. An answer without
 | INFO | The node uses a new bundle. | `bundle`, `bytes`, `duration_us` | p2p-d |
 | WARN | A policy does not load. | `lock`, `version`, and `line`. `line` is the number in the first text of `snapshot.Refused.Problems` that begins with `Line `. Without such a text, it is left out | both |
 | WARN | The receiver of the records does not accept them. | `cause`, `status`, `waiting` | both |
+| WARN | The storage did not do what the program needs. | `storage`, `cause`, `status` | both |
 | WARN | A file of the log of changes cannot be read or deleted. | `cause` | p2p-m |
 | WARN | The cleaning of a storage failed. | `storage`, `cause` | p2p-m |
 | WARN | Records are lost. | `lost` since the last such line, at most one line in 10 seconds | p2p-d |
@@ -579,7 +580,8 @@ A question whose answer never arrived can still have a record. An answer without
 - "The receiver does not accept" comes at the first failed try, and at most once every minute, also if the receiver came back in between. "The receiver accepts again" comes only after such a line. The line about a file of the log of changes follows the same rule.
 - "Records are lost" comes from `send_records`, also from a call that finds another one at work. It thus also comes while a call hangs.
 - `setting` is the name of a setting, such as `bundle.credentials_file`.
-- `storage` is `bundle` or `own_part`. A call of `clean_storage` writes this line one time for each storage in which a list, a deletion, or the upload of a missing file failed.
+- `storage` is `bundle` or `own_part`. A call of `clean_storage` writes its line one time for each storage in which a list, a deletion, or the upload of a missing file failed.
+- "The storage did not do what the program needs" says why D6, D7, D8, D14, M3, M4, or M21 is there. It comes when a look, a comparison, or a save fails because of the storage, and at most once every minute for each storage. `cause` and `status` are those of the request that ended it. The cause `wrong_clock` means that the storage refused the time of the request. The clock of the host is then wrong by many minutes, and the key can be right. The program uses the time of the storage for its next requests, so the problem can end by itself although the clock is still wrong. The cause `wrong_form` means that a file had wrong bytes. `other` means that the program had no usable key.
 - "A request ended" has no `state` if the answer has no state code: `GET /health`, an unknown path or method, a request that a mistake in p2p ended, and a request of p2p-m that got no answer, because its time ended. A request whose client went away can have a `state`, because the HTTP library does not tell p2p-m about it. `operation` is left out for an unknown path or method.
 
 In each program, one place in the code holds all of this. It knows every line and every attribute of the table.
@@ -644,15 +646,17 @@ In each program, one place in the code holds all of this. It knows every line an
 | D21 | `The certificate of the node has less than ten (10) percent of its lifetime left.` | Remaining time < 10 percent of the time from its begin to its end. | A new certificate is in use. |
 | D22 | `The certificate of the node has expired.` | In place of D21 after its end. At the exact time of the end, D21 still applies. | same |
 | D23 | `The node cannot use the file with the key for the storage.` | The file is named, but missing, empty, or incomplete (FR-058). | The file is right. |
-| D24 | `The node cannot use the files with its certificate.` | A file is missing, or the two do not fit together. | same |
+| D24 | `The node cannot use the files with its certificate.` | A file is missing, the two do not fit together, or the certificate is not valid yet. | same |
 | D25 | `The node cannot use the file with its admin secret.` | The file is named, but missing, empty, or incomplete. | same |
 | D26 | `The node cannot use the file with the token for its records.` | same | same |
 | D27 | `The scheduler no longer calls this node.` | For sixty (60) seconds, nobody called an operation of the local port (FR-065). The time begins when the node opens this port. `GET /health` does not count. | with the next call |
+| D28 | `A look for a new bundle has lasted more than thirty (30) seconds.` | The storage is slow, or a download hangs. The node decides with the bundle that it has. The time begins with the look, and does not include saving. | This look ends. |
 
 - A node that starts while D6, D7, or D8 applies, and has a saved bundle, is degraded and answers.
 - D2 and D3 apply with D7 to D14, if one of them is the reason. D2 and D3 then come first.
+- D11 or D12 while p2p-m is healthy: someone restored the storage and p2p-m from a backup. A person then stops p2p-m, and runs `take-over` or `put-back` (`commands.md`, section 3.6). Without this, the text ends after some changes, but apps and access that someone removed since the backup work again.
 - D15 counts versions, not policies. Two (2) versions with the same file count two (2) times.
-- Without storage, D6 to D14 and D23 never apply. D27 applies on every node.
+- Without storage, D6 to D14, D23, and D28 never apply. D27 applies on every node.
 - No text exists for lost records or for a receiver that stopped. `records_lost` shows it (chapter 2.6).
 
 ```json
@@ -705,7 +709,7 @@ In each program, one place in the code holds all of this. It knows every line an
 | M3 | `p2p-m cannot reach the storage.` | The last comparison or save got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket. | The next comparison finds the same state. |
 | M4 | `The storage refuses the key of p2p-m.` | It got 401 or 403, or the host could not get its own access to the storage. Or p2p-m had no usable key for one of the two places since its start. It then sends no request to this place, and M13 or M14 applies too. | same |
 | M5 | `p2p-m completes an unfinished change.` | `pending` is there, and nobody else changed the storage. | The change is complete. |
-| M6 | `The signature in the storage is wrong. Run p2p-m put-back on the host.` | No check key fits the root of the own part. If the copy on the host has the same signature, `put-back` refuses it, too. The old key is then missing in `check_keys`. | after the command, or with the right `check_keys` |
+| M6 | `The signature in the storage is wrong. Check check_keys in the config file, or run p2p-m put-back on the host.` | No check key fits the root of the own part. If the copy on the host has the same signature, `put-back` refuses it, too. The old key is then missing in `check_keys`. | after the command, or with the right `check_keys` |
 | M7 | `The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back on the host.` | Every other difference, also if only one of the two is there, or if the root of the bundle does not fit the own part. | after a command, or if both are the same again |
 | M7a | `The stored state comes from a newer release. Update p2p-m.` | The own part in the storage, the copy on the host, or `pending` has a right signature and a higher `format` than this release knows (row 10 in `storage-format.md`, section 8.5). It comes before M5, M6, and M7. No command helps. | after the update |
 | M8 | `p2p-m cannot write to its data folder.` | Writing a part, `pending`, or a file of the log failed, for example because the disk is full. Or p2p-m could not read its root or `pending` there. Or the small test write of the first comparison after the start failed, or another process holds the lock on the data folder (`config.md`, section 8). p2p-m tries again at the times below. `clean_storage` cleans the disk also while p2p-m is not ready, and then tries again, but only if the comparison finds the same state and `pending` is not there (`storage-format.md`, section 8.7). | A write works, and p2p-m holds the lock. |
@@ -726,6 +730,8 @@ In each program, one place in the code holds all of this. It knows every line an
 | M18 | `p2p-m cannot use the file with the token for its log of changes.` | as D26 | as D26 |
 | M19 | `p2p-m cannot load one (1) policy.` or `p2p-m cannot load <n> policies.` | A version in the bundle has no program in p2p-m, as in D15. p2p-m stops no change because of it (`storage-format.md`, section 8.1). Example: a version from another release, after `take-over`. p2p-m tries it again at its start and with each save. | All versions load, or the version is deleted. |
 | M20 | `The scheduler no longer calls p2p-m.` | For sixty (60) seconds, nobody called an operation of the local port (FR-065). The time begins when p2p-m opens this port. `GET /health` does not count. | with the next call |
+| M21 | `The storage did not save the last change of p2p-m.` | The last save changed nothing, because the storage refused a file or the root of the own part, or did not answer. Example: a key that can read, but not write. p2p-m tries to save each further change. | A save succeeds. |
+| M22 | `A save or a comparison has lasted more than thirty (30) seconds.` | The storage is slow, or a request hangs. Changes wait for their answer. | It ends. |
 
 At most one of M1 to M7a applies. The first one that fits counts, but M7a comes before M5, M6, and M7.
 

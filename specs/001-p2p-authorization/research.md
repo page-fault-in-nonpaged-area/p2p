@@ -67,7 +67,7 @@ p2p-m gets the shared code as a copy (section 13), and needs the same versions. 
 **When to look again.** As soon as the code checker accepts Go 1.27, the services can move. Then `strictjson` can use the standard library.
 
 **Not verified**
-- `go vet` and the tests of a first form of the guard passed with Go 1.26.12 and the line `go 1.25.0`. Nothing ran with a real toolchain of Go 1.25. CI needs such a run.
+- The guard ran one time with a real Go 1.25.0: `go vet` is clean, and all tests pass. No program repeats this run yet, because the image for the tests has Go 1.26.
 - Go 1.25 has had no support since Go 1.27 came out ([policy](https://go.dev/doc/devel/release)).
 
 ## 2. `fasthttp` against `net/http`

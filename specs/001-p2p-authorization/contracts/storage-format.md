@@ -744,6 +744,8 @@ Reason for the second row: a PUT with a timeout can still arrive later. If the o
 | Refused | Deletes `pending`, syncs the folder, and then deletes the `.open` file. The answer is 503 `not_ready`. Nothing changed | `pending` stays. The answer is 504 `outcome_unknown` |
 | Unclear | `pending` stays. The answer is 504 `outcome_unknown` | `pending` stays. The answer is 504 `outcome_unknown` |
 
+**After a save that changed nothing, a comparison is due at once** (section 8.5). p2p-m refuses every request until it ends. If both sides are the same, p2p-m works again. If the storage was the reason, the text M21 (`records.md`, section 7.3) stays until a save succeeds. Reason: a comparison only reads, so it cannot see that the storage refuses to write.
+
 **If a save that changed nothing cannot take its `pending` back**, because it cannot delete it or put the old one back, this is the case "unclear". The `.open` file then stays, and the error is always `ErrOutcomeUnknown`.
 
 The code of p2p-m has these errors for all other ends (`installation.Host`). The first row that fits counts:
@@ -763,7 +765,7 @@ The code of p2p-m has these errors for all other ends (`installation.Host`). The
 
 p2p-m reads both roots with GET and `If-None-Match`. An answer 304 means the bytes of the last read. It does this in the first call of `compare_state` after its start, after each `compare_interval`, before each save, and before each batch of deletions (FR-056).
 
-The command `compare_state` makes the regular comparison. The scheduler calls it every second (FR-065). A comparison is due when `compare_interval` has passed since `compare_state` began its last one, or when a try of section 8.4 is due. After the start of p2p-m, the first call is due at once. The comparisons of a save and of `clean_storage` do not count. Reason: `clean_storage` compares every minute, so a regular comparison could otherwise never become due. But only the regular one goes on with a save in `pending`.
+The command `compare_state` makes the regular comparison. The scheduler calls it every second (FR-065). A comparison is due when `compare_interval` has passed since `compare_state` began its last one, when a try of section 8.4 is due, or when a save changed nothing (section 8.4). After the start of p2p-m, the first call is due at once. The comparisons of a save and of `clean_storage` do not count. Reason: `clean_storage` compares every minute, so a regular comparison could otherwise never become due. But only the regular one goes on with a save in `pending`.
 
 | Request | Timeout |
 |---|---|
@@ -772,9 +774,10 @@ The command `compare_state` makes the regular comparison. The scheduler calls it
 
 The timeout of a list counts for each page alone, not for the complete list. A timeout of a GET counts as "cannot be read". p2p-m and the node look again at their next regular time.
 
-**A silent scheduler does not stop the comparisons.** If no call of `compare_state` came for more than two (2) times `compare_interval`, or if there was no comparison since the start, the next request to the public port first makes this comparison, in the same way as a call of `compare_state`. Every call counts, also one that ends at once because another call works. Reason: a comparison can wait for the end of a long save, and this does not mean that the scheduler stopped.
+**A silent scheduler does not stop the comparisons.** If no call of `compare_state` came for more than two (2) times `compare_interval`, if there was no comparison since the start, or if a save changed nothing and no comparison began since then, the next request to the public port first makes this comparison, in the same way as a call of `compare_state`. Every call counts, also one that ends at once because another call works. Reason: a comparison can wait for the end of a long save, and this does not mean that the scheduler stopped.
 
 - Every request to the public port that arrives before this comparison has ended waits for it too. The request that makes the comparison waits until it ends. Each of the others waits for a maximum of five (5) seconds. This is the timeout of one (1) GET of a root.
+- If the scheduler calls again after such a silence, its call makes this comparison, and the requests wait for it in the same way.
 - p2p-m then answers by the result. If one of the others has no result after this time, the answer is 503 `not_ready`. The comparison goes on to its end.
 - It counts as the last comparison of `compare_state`.
 - `GET /health` does not begin this comparison, and does not wait for it.

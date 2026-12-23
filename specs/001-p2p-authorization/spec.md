@@ -1094,6 +1094,7 @@ Rule: The team that runs p2p can change every number that this section calls a d
     - Metadata has only one (1) level, and p2p gives it no meaning.
     - A key and a text each have a minimum of one (1) and a maximum of five hundred (500) characters.
     - An app or a lock has a maximum of fifty (50) pairs.
+    - All pairs of an app or a lock together have a maximum of sixteen (16) KiB of text.
     - p2p-m MUST refuse metadata in any other form, and then change nothing.
     - After the creation, one (1) request changes one (1) pair. An empty text removes the pair.
     - The app itself and the master key can change the metadata of an app. For a lock, FR-031 applies.

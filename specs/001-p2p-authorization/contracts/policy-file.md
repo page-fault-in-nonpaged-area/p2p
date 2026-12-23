@@ -373,7 +373,7 @@ They can come later without breaking a policy. The other way round is not possib
 
 p2p-m, p2p-d, and the command `p2p check` use the same code for this. It is the engine in `internal/p2p-d/adapters/repos/v1/engine` of the repository `p2p-d`. p2p-m uses its tracked copy of this code in `third_party/p2p-d/`. All of them run these stages in order. The first stage that finds a problem ends the check. The stages 1, 2, 3, and 5 give one (1) problem. Stage 4 gives all of them, sorted by line, then by column, then by text, with a maximum of one hundred (100).
 
-These stages give only the texts about the policy. The texts about the contract come after them, also if a stage found a problem. A load and a refused version of a bundle have another order (`data-model.md`, sections 11 and 16). Together they are a maximum of one hundred (100) (`data-model.md`, sections 9 and 11).
+These stages give only the texts about the policy. The texts about the contract come after them, also if a stage found a problem. A load has another order (`data-model.md`, sections 11 and 16). Together they are a maximum of one hundred (100) (`data-model.md`, sections 9 and 11).
 
 1. **Bytes:** not empty, size, UTF-8, no zero byte, no byte order mark.
 2. **Parsing.** Only the parser of starlark-go.

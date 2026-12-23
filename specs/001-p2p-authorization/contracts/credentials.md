@@ -116,6 +116,7 @@ The header has this form: `Authorization: Bearer p2p_ap_xHJj-pAQouAQMIL3BSd_tljR
 - A service never decodes a credential from a request. Only `create_app` and the command `p2p` work with the 32 bytes.
 - If a step from 1 to 5 fails, the answer is 401. It is the same whether or not an app exists (FR-016).
 - Every 401 has the headers `WWW-Authenticate: Bearer` and `Connection: close`.
+- Every other answer that a client gets without a valid credential also closes the connection: the health check, a plain 404 or 405, `create_app`, and every 503. Reason: an open connection needs about 54 KB of memory, and a stranger could otherwise keep each one open for a minute. This makes an attack harder, but does not stop it: a silent connection still stays for 5 to 10 seconds. So only the network of the apps may reach a node, and only the network of the company may reach p2p-m.
 - A credential in an address or in a body is never read as a credential. The request then has no proof, and gets 401. At an operation without a credential, it has an unknown parameter or field.
 - `create_app`, both health checks, and the local port (section 5) do not look at the header at all, also if it is wrong.
 
@@ -293,7 +294,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 - **p2p-d ignores a query.** A body on an operation without one gets the usual answer, and then the service closes the connection.
 - **If no byte of the body arrives in time**, the answer is a plain 408 without a state code, because the HTTP library has no request to name. `config.md`, section 10, has the times.
 - **A request with both `Content-Length` and `Transfer-Encoding: chunked`** gets its answer, and then the service closes the connection. RFC 9112 asks for this.
-- **A request that names `Transfer-Encoding`, but has no chunked body,** gets a plain 400, and then the service closes the connection.
+- **A request that names `Transfer-Encoding`, but has no body that is chunked or has a `Content-Length` above 0,** gets a plain 400, and then the service closes the connection.
 - **A client with HTTP/1.0** gets a dump as the bare document. The closed connection is its end.
 - **A mistake in the code of p2p outside a policy** (a panic) has no state code. The service cuts the connection without an answer, writes the line `A mistake in p2p.` into its log for people, and goes on. The request counts in `metrics.refused`, on a node only if it is a question, and on p2p-m only if its time has not ended. A request to the local port never counts (`records.md`, chapter 5). The guard then has no decision. A panic while a policy runs is `policy_failed` (`policy-file.md`, section 11).
 
@@ -321,6 +322,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 - An empty value of `after`, `lock`, `app`, or `copied_from` is a mistake. `copied_from` accepts the ID of a shared policy, the ID of an app, or the name of a built-in policy, such as `caller_listed/1`. Another form is a mistake.
 - `key` of `read_data` compares complete texts from the start of the key. Example: `?key=acme&key=42`. More texts than the contract has, or an empty text, fit no entry. The answer is `000h-200-01` with an empty list and the revision.
 - A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together. A body of `change_data` also has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth.
+- **The answer of `read_data` leaves p2p-m part by part**, as chunks, so that a large data set does not fill the memory. If p2p-m cannot read a part after the answer began, it cuts the connection, and the JSON has no end. A client that takes more than five (5) minutes for the whole answer is cut off in the same way.
 
 **The form of `publish_policy` and `share_policy`** is `multipart/form-data`. Another content type is a mistake, and so is everything that this table calls a mistake.
 

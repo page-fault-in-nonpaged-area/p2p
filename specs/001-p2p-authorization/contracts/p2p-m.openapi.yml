@@ -70,7 +70,7 @@ paths:
         - `dev/p-p2pm-0001-400-00`: The request has a wrong form.
         - `dev/p-p2pm-0001-400-02`: The metadata has a value that is empty or not a text, or it is too big.
         - `dev/p-p2pm-0001-422-03`: p2p-m already has the highest number of apps.
-        - `dev/p-p2pm-0001-503-04`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0001-503-04`: p2p-m is not ready.
         - `dev/p-p2pm-0001-504-05`: p2p-m cannot tell whether it saved the app.
       x-requirements:
         - FR-028
@@ -148,16 +148,16 @@ paths:
                     message: p2p-m already has 10,000 apps.
                     state: dev/p-p2pm-0001-422-03
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_04:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0001-503-04
         '504':
           description: p2p-m cannot tell whether it saved the app.
@@ -192,7 +192,7 @@ paths:
         - `dev/p-p2pm-0004-400-00`: The request has a wrong form.
         - `dev/p-p2pm-0004-401-02`: The secret or the master key is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-0004-403-03`: This call does not accept this kind of credential.
-        - `dev/p-p2pm-0004-503-04`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0004-503-04`: p2p-m is not ready.
       x-requirements:
         - FR-028
         - FR-046
@@ -289,16 +289,16 @@ paths:
                     message: A data pass cannot list apps.
                     state: dev/p-p2pm-0004-403-03
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_04:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0004-503-04
   /v1/apps/{app}:
     get:
@@ -322,7 +322,7 @@ paths:
         - `dev/p-p2pm-0005-403-03`: The secret does not belong to this app.
         - `dev/p-p2pm-0005-403-06`: This call does not accept this kind of credential.
         - `dev/p-p2pm-0005-404-04`: p2p-m does not know this app. Only the master key gets this answer.
-        - `dev/p-p2pm-0005-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0005-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-028
         - FR-046
@@ -412,16 +412,16 @@ paths:
                     message: p2p-m does not know this app.
                     state: dev/p-p2pm-0005-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0005-503-05
     patch:
       tags:
@@ -447,8 +447,8 @@ paths:
         - `dev/p-p2pm-0002-403-04`: The secret does not belong to this app.
         - `dev/p-p2pm-0002-403-0a`: This call does not accept this kind of credential.
         - `dev/p-p2pm-0002-404-05`: p2p-m does not know this app. Only the master key gets this answer.
-        - `dev/p-p2pm-0002-422-09`: The app already has the highest number of pairs.
-        - `dev/p-p2pm-0002-503-06`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0002-422-09`: The metadata of the app is full.
+        - `dev/p-p2pm-0002-503-06`: p2p-m is not ready.
         - `dev/p-p2pm-0002-504-07`: p2p-m cannot tell whether it saved the change.
       x-requirements:
         - FR-028
@@ -582,28 +582,28 @@ paths:
                     message: p2p-m does not know this app.
                     state: dev/p-p2pm-0002-404-05
         '422':
-          description: The app already has the highest number of pairs.
+          description: The metadata of the app is full.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_09:
-                  summary: The app already has the highest number of pairs.
+                  summary: The metadata of the app is full.
                   value:
                     message: This app already has 50 pairs. Remove one (1) of them first.
                     state: dev/p-p2pm-0002-422-09
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_06:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0002-503-06
         '504':
           description: p2p-m cannot tell whether it saved the change.
@@ -639,7 +639,7 @@ paths:
         - `dev/p-p2pm-0003-403-03`: The secret does not belong to this app.
         - `dev/p-p2pm-0003-403-07`: This call does not accept this kind of credential.
         - `dev/p-p2pm-0003-404-04`: p2p-m does not know this app, or the app is already gone. Only the master key gets this answer.
-        - `dev/p-p2pm-0003-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0003-503-05`: p2p-m is not ready.
         - `dev/p-p2pm-0003-504-06`: p2p-m cannot tell whether it deleted the app.
       x-requirements:
         - FR-028
@@ -727,16 +727,16 @@ paths:
                     message: p2p-m does not know this app.
                     state: dev/p-p2pm-0003-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0003-503-05
         '504':
           description: p2p-m cannot tell whether it deleted the app.
@@ -773,7 +773,7 @@ paths:
         - `dev/p-p2pm-0006-401-03`: The credential is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-0006-403-04`: This call does not accept this kind of credential.
         - `dev/p-p2pm-0006-422-06`: The app owns too many locks, or the bundle gets too big.
-        - `dev/p-p2pm-0006-503-07`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0006-503-07`: p2p-m is not ready.
         - `dev/p-p2pm-0006-504-08`: p2p-m cannot tell whether it saved the lock.
       x-requirements:
         - FR-028
@@ -884,16 +884,16 @@ paths:
                     message: App a1 already owns 100 locks.
                     state: dev/p-p2pm-0006-422-06
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_07:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0006-503-07
         '504':
           description: p2p-m cannot tell whether it saved the lock.
@@ -927,7 +927,7 @@ paths:
         - `dev/p-p2pm-0009-400-00`: The request has a wrong form.
         - `dev/p-p2pm-0009-401-02`: The credential is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-0009-403-06`: This call does not accept this kind of credential.
-        - `dev/p-p2pm-0009-503-04`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0009-503-04`: p2p-m is not ready.
       x-requirements:
         - FR-032
         - FR-033
@@ -1046,16 +1046,16 @@ paths:
                     message: A publish pass cannot list locks.
                     state: dev/p-p2pm-0009-403-06
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_04:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0009-503-04
   /v1/locks/{lock}:
     get:
@@ -1080,7 +1080,7 @@ paths:
         - `dev/p-p2pm-000a-403-03`: The app cannot use this lock and no request waits, or the lock does not exist.
         - `dev/p-p2pm-000a-403-06`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000a-404-04`: p2p-m does not know this lock. Only the master key gets this answer.
-        - `dev/p-p2pm-000a-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000a-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-031
         - FR-032
@@ -1187,16 +1187,16 @@ paths:
                     message: p2p-m does not know this lock.
                     state: dev/p-p2pm-000a-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000a-503-05
     patch:
       tags:
@@ -1222,8 +1222,8 @@ paths:
         - `dev/p-p2pm-0007-403-04`: The app does not own this lock, or the lock does not exist.
         - `dev/p-p2pm-0007-403-0a`: This call does not accept this kind of credential.
         - `dev/p-p2pm-0007-404-05`: p2p-m does not know this lock. Only the master key gets this answer.
-        - `dev/p-p2pm-0007-422-09`: The lock already has the highest number of pairs.
-        - `dev/p-p2pm-0007-503-06`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0007-422-09`: The metadata of the lock is full.
+        - `dev/p-p2pm-0007-503-06`: p2p-m is not ready.
         - `dev/p-p2pm-0007-504-07`: p2p-m cannot tell whether it saved the change.
       x-requirements:
         - FR-028
@@ -1385,28 +1385,28 @@ paths:
                     message: p2p-m does not know this lock.
                     state: dev/p-p2pm-0007-404-05
         '422':
-          description: The lock already has the highest number of pairs.
+          description: The metadata of the lock is full.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_09:
-                  summary: The lock already has the highest number of pairs.
+                  summary: The metadata of the lock is full.
                   value:
                     message: This lock already has 50 pairs. Remove one (1) of them first.
                     state: dev/p-p2pm-0007-422-09
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_06:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0007-503-06
         '504':
           description: p2p-m cannot tell whether it saved the change.
@@ -1441,7 +1441,7 @@ paths:
         - `dev/p-p2pm-0008-403-03`: The app does not own this lock, or someone already deleted the lock.
         - `dev/p-p2pm-0008-403-07`: This call does not accept this kind of credential.
         - `dev/p-p2pm-0008-404-04`: p2p-m does not know this lock, or the lock is already gone. Only the master key gets this answer.
-        - `dev/p-p2pm-0008-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-0008-503-05`: p2p-m is not ready.
         - `dev/p-p2pm-0008-504-06`: p2p-m cannot tell whether it deleted the lock.
       x-requirements:
         - FR-028
@@ -1530,16 +1530,16 @@ paths:
                     message: p2p-m does not know this lock.
                     state: dev/p-p2pm-0008-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-0008-503-05
         '504':
           description: p2p-m cannot tell whether it deleted the lock.
@@ -1575,7 +1575,7 @@ paths:
         - `dev/p-p2pm-000b-400-00`: The request has a wrong form.
         - `dev/p-p2pm-000b-401-02`: The credential is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-000b-403-03`: This call does not accept this kind of credential.
-        - `dev/p-p2pm-000b-503-04`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000b-503-04`: p2p-m is not ready.
       x-requirements:
         - FR-033
         - FR-046
@@ -1691,16 +1691,16 @@ paths:
                     message: A data pass cannot list associations.
                     state: dev/p-p2pm-000b-403-03
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_04:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000b-503-04
   /v1/locks/{lock}/associations/{app}:
     put:
@@ -1729,7 +1729,7 @@ paths:
         - `dev/p-p2pm-000c-403-0b`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000c-404-06`: p2p-m does not know this lock. The master key also gets this answer for an unknown app.
         - `dev/p-p2pm-000c-422-08`: The app then owns too many locks, or its locks or the bundle get too big.
-        - `dev/p-p2pm-000c-503-09`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000c-503-09`: p2p-m is not ready.
         - `dev/p-p2pm-000c-504-0a`: p2p-m cannot tell whether it saved the change.
       x-requirements:
         - FR-031
@@ -1881,16 +1881,16 @@ paths:
                     message: This app already owns 100 locks.
                     state: dev/p-p2pm-000c-422-08
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_09:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000c-503-09
         '504':
           description: p2p-m cannot tell whether it saved the change.
@@ -1927,7 +1927,7 @@ paths:
         - `dev/p-p2pm-000d-403-07`: An owner cannot end its own access.
         - `dev/p-p2pm-000d-403-08`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000d-404-04`: The app has no access to this lock, and no request waits. Whoever can act for this app also gets this answer for an unknown app or lock.
-        - `dev/p-p2pm-000d-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000d-503-05`: p2p-m is not ready.
         - `dev/p-p2pm-000d-504-06`: p2p-m cannot tell whether it ended the access.
       x-requirements:
         - FR-033
@@ -2021,16 +2021,16 @@ paths:
                     message: This app has no access to this lock, and no request waits.
                     state: dev/p-p2pm-000d-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000d-503-05
         '504':
           description: p2p-m cannot tell whether it ended the access.
@@ -2065,7 +2065,7 @@ paths:
         - `dev/p-p2pm-000e-403-03`: The app has no `read` for this lock, or the lock does not exist.
         - `dev/p-p2pm-000e-403-06`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000e-404-04`: p2p-m does not know this version. The master key also gets this answer for an unknown lock.
-        - `dev/p-p2pm-000e-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000e-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-031
         - FR-032
@@ -2216,16 +2216,16 @@ paths:
                     message: This lock has no version 3.
                     state: dev/p-p2pm-000e-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000e-503-05
     delete:
       tags:
@@ -2250,7 +2250,7 @@ paths:
         - `dev/p-p2pm-000g-403-07`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000g-404-04`: p2p-m does not know this version, or it is already gone. The master key also gets this answer for an unknown lock.
         - `dev/p-p2pm-000g-409-08`: The version is the current version of the lock.
-        - `dev/p-p2pm-000g-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000g-503-05`: p2p-m is not ready.
         - `dev/p-p2pm-000g-504-06`: p2p-m cannot tell whether it deleted the version.
       x-requirements:
         - FR-031
@@ -2352,16 +2352,16 @@ paths:
                     message: Version 2 is current. Switch to another version first, or to none.
                     state: dev/p-p2pm-000g-409-08
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000g-503-05
         '504':
           description: p2p-m cannot tell whether it deleted the version.
@@ -2396,7 +2396,7 @@ paths:
         - `dev/p-p2pm-000n-403-03`: The app has no `read` for this lock, or the lock does not exist.
         - `dev/p-p2pm-000n-403-04`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000n-404-05`: p2p-m does not know this version. The master key also gets this answer for an unknown lock.
-        - `dev/p-p2pm-000n-503-06`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000n-503-06`: p2p-m is not ready.
       x-requirements:
         - FR-031
         - FR-032
@@ -2504,16 +2504,16 @@ paths:
                     message: This lock has no version 3.
                     state: dev/p-p2pm-000n-404-05
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_06:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000n-503-06
   /v1/locks/{lock}/policy:
     post:
@@ -2542,7 +2542,7 @@ paths:
         - `dev/p-p2pm-000f-404-0c`: p2p-m does not know this shared policy, or someone deleted it.
         - `dev/p-p2pm-000f-422-07`: The policy has a mistake or an import, or the contract has a mistake.
         - `dev/p-p2pm-000f-422-08`: The locks of an owner or the bundle get too big.
-        - `dev/p-p2pm-000f-503-09`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000f-503-09`: p2p-m is not ready.
         - `dev/p-p2pm-000f-504-0a`: p2p-m cannot tell whether it saved the version.
       x-requirements:
         - FR-030
@@ -2773,16 +2773,16 @@ paths:
                     message: The locks of an owner already hold 50 MiB.
                     state: dev/p-p2pm-000f-422-08
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_09:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000f-503-09
         '504':
           description: p2p-m cannot tell whether it saved the version.
@@ -2822,7 +2822,7 @@ paths:
         - `dev/p-p2pm-000p-403-06`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000p-404-07`: p2p-m does not know this version. The master key also gets this answer for an unknown lock.
         - `dev/p-p2pm-000p-409-08`: The version has a data set that nobody has filled.
-        - `dev/p-p2pm-000p-503-09`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000p-503-09`: p2p-m is not ready.
         - `dev/p-p2pm-000p-504-0a`: p2p-m cannot tell whether it saved the switch.
       x-requirements:
         - FR-031
@@ -2954,16 +2954,16 @@ paths:
                     message: Version 2 has no data in roles yet.
                     state: dev/p-p2pm-000p-409-08
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_09:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000p-503-09
         '504':
           description: p2p-m cannot tell whether it saved the switch.
@@ -2998,7 +2998,7 @@ paths:
         - `dev/p-p2pm-000h-403-03`: The app has no `read` for this lock, or the lock does not exist.
         - `dev/p-p2pm-000h-403-06`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000h-404-04`: p2p-m does not know this version or this data set. The master key also gets this answer for an unknown lock.
-        - `dev/p-p2pm-000h-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000h-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-031
         - FR-033
@@ -3113,16 +3113,16 @@ paths:
                     message: Version 1 has no data set with this name.
                     state: dev/p-p2pm-000h-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000h-503-05
     patch:
       tags:
@@ -3152,7 +3152,7 @@ paths:
         - `dev/p-p2pm-000i-409-06`: Someone changed the same entries after your revision, or p2p-m does not know the revision.
         - `dev/p-p2pm-000i-422-07`: An entry does not fit the contract, or a key is there two (2) times.
         - `dev/p-p2pm-000i-422-08`: The locks of an owner or the bundle get too big.
-        - `dev/p-p2pm-000i-503-09`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000i-503-09`: p2p-m is not ready.
         - `dev/p-p2pm-000i-503-0e`: p2p-m works on other large changes of data.
         - `dev/p-p2pm-000i-504-0a`: p2p-m cannot tell whether it saved the change.
       x-requirements:
@@ -3380,7 +3380,7 @@ paths:
                     state: dev/p-p2pm-000i-422-08
         '503':
           description: |-
-            - p2p-m has a problem with the storage.
+            - p2p-m is not ready.
             - p2p-m works on other large changes of data.
           content:
             application/json:
@@ -3388,9 +3388,9 @@ paths:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_09:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000i-503-09
                 case_0e:
                   summary: p2p-m works on other large changes of data.
@@ -3433,7 +3433,7 @@ paths:
         - `dev/p-p2pm-000j-403-04`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000j-422-05`: The policy has a mistake or an import, or the contract has a mistake.
         - `dev/p-p2pm-000j-422-06`: The app shares too many policies, or they get too big.
-        - `dev/p-p2pm-000j-503-07`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000j-503-07`: p2p-m is not ready.
         - `dev/p-p2pm-000j-504-08`: p2p-m cannot tell whether it saved the policy.
       x-requirements:
         - FR-028
@@ -3583,16 +3583,16 @@ paths:
                     message: App a1 already shares 100 policies.
                     state: dev/p-p2pm-000j-422-06
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_07:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000j-503-07
         '504':
           description: p2p-m cannot tell whether it saved the policy.
@@ -3626,7 +3626,7 @@ paths:
         - `dev/p-p2pm-000k-400-00`: The request has a wrong form.
         - `dev/p-p2pm-000k-401-03`: The credential is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-000k-403-04`: This call does not accept this kind of credential.
-        - `dev/p-p2pm-000k-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000k-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-028
         - FR-046
@@ -3718,16 +3718,16 @@ paths:
                     message: A data pass cannot list shared policies.
                     state: dev/p-p2pm-000k-403-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000k-503-05
   /v1/shared_policies/{shared_policy}:
     get:
@@ -3750,7 +3750,7 @@ paths:
         - `dev/p-p2pm-000l-401-02`: The credential is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-000l-403-03`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000l-404-04`: p2p-m does not know this shared policy, or someone deleted it.
-        - `dev/p-p2pm-000l-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000l-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-028
         - FR-038
@@ -3849,16 +3849,16 @@ paths:
                     message: p2p-m does not know this shared policy.
                     state: dev/p-p2pm-000l-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000l-503-05
     delete:
       tags:
@@ -3881,7 +3881,7 @@ paths:
         - `dev/p-p2pm-000m-403-03`: The app does not share this policy.
         - `dev/p-p2pm-000m-403-04`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000m-404-05`: p2p-m does not know this shared policy, or it is already gone.
-        - `dev/p-p2pm-000m-503-06`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000m-503-06`: p2p-m is not ready.
         - `dev/p-p2pm-000m-504-07`: p2p-m cannot tell whether it deleted the shared policy.
       x-requirements:
         - FR-028
@@ -3968,16 +3968,16 @@ paths:
                     message: p2p-m does not know this shared policy.
                     state: dev/p-p2pm-000m-404-05
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_06:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000m-503-06
         '504':
           description: p2p-m cannot tell whether it deleted the shared policy.
@@ -4011,7 +4011,7 @@ paths:
         - `dev/p-p2pm-000o-401-02`: The credential is missing or wrong, or someone deleted the app.
         - `dev/p-p2pm-000o-403-03`: This call does not accept this kind of credential.
         - `dev/p-p2pm-000o-404-04`: p2p-m does not know this shared policy, or someone deleted it.
-        - `dev/p-p2pm-000o-503-05`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000o-503-05`: p2p-m is not ready.
       x-requirements:
         - FR-028
         - FR-046
@@ -4098,16 +4098,16 @@ paths:
                     message: p2p-m does not know this shared policy.
                     state: dev/p-p2pm-000o-404-04
         '503':
-          description: p2p-m has a problem with the storage.
+          description: p2p-m is not ready.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               examples:
                 case_05:
-                  summary: p2p-m has a problem with the storage.
+                  summary: p2p-m is not ready.
                   value:
-                    message: p2p-m cannot reach the storage. Try again later.
+                    message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000o-503-05
   /health:
     get:
@@ -4387,6 +4387,7 @@ components:
         - Every value must be a text. p2p-m refuses a number, a list, an object, and null, and then changes nothing.
         - To note nested JSON, write it as a text. p2p-m does not look into the text.
         - It has a maximum of fifty (50) pairs. A key or a text has one (1) to five hundred (500) characters.
+        - All keys and texts together have a maximum of sixteen (16) KiB.
         - p2p gives it no meaning. Data for decisions belongs in a data set.
         - Others can read it, so never put a secret there.
       additionalProperties:
@@ -5417,7 +5418,11 @@ components:
           description: The revision that you read before you read your source.
         put:
           type: array
-          description: Entries to add or to replace. One (1) request has a maximum of one million (1,000,000) entries and keys.
+          description: |-
+            Entries to add or to replace.
+            - One (1) request has a maximum of one million (1,000,000) entries and keys.
+            - With `all_versions`, each of them counts one (1) time for every version.
+              - This does not apply to `replace_all`.
           items:
             $ref: '#/components/schemas/Entry'
         remove:
@@ -5562,5 +5567,5 @@ components:
         | 409 | Someone changed the same entries after you looked, or p2p-m does not know the revision. | Read the revision again first, and then your source. |
         | 422 | The policy, the contract, or an entry is wrong, or a key is there two (2) times. | Correct every item in `details`. |
         | 422 | The change goes over a limit. | Remove something, or ask the team that runs p2p. |
-        | 503 | p2p-m has a problem with the storage. | Try again later. The nodes still decide. |
+        | 503 | p2p-m is not ready. | Try again later. The nodes still decide. |
         | 504 | p2p-m cannot tell whether the storage saved the change. | Do what `message` says. Either send the request again, or look first whether the change is there. |

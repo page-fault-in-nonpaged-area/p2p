@@ -83,7 +83,7 @@ A registered program. It exists in the own part and, with fewer fields, in the b
 |---|---|---|---|
 | `App.app` | ID | `^app_[a-z0-9]+$`. p2p makes `app_` and 26 characters in the form of `records.md`, section 1.1, such as `app_01maefycpv7q2m9x4t6b8n1c3d`. Every reader accepts the pattern, not only this length. An ID never comes back | M `AppId`. Length: **here** (FR-028) |
 | `App.name` | text | 1 to 200 characters. Never changes. Two apps can have the same name | M `NewApp` (FR-028) |
-| `App.metadata` | object of texts | A maximum of 50 pairs. Key and text have 1 to 500 characters each. One request changes one (1) pair, and an empty text removes it | M `Metadata`, M `PairValue` (FR-028) |
+| `App.metadata` | object of texts | A maximum of 50 pairs, and of 16 KiB (16,384 bytes) for all keys and texts together, in UTF-8. Reason: p2p-m keeps them in memory, and `create_app` needs no credential. Key and text have 1 to 500 characters each. One request changes one (1) pair, and an empty text removes it | M `Metadata`, M `PairValue` (FR-028) |
 | `App.secret_digest` | digest | Own part only. SHA-256 of the complete secret | credentials 3 (FR-028) |
 | `App.app_pass_digest` | digest | Own part, and in the bundle as `pass_digest`. Two (2) apps never have the same one | credentials 3, storage 4 (FR-014, FR-019) |
 | `App.data_pass_digest` | digest | Own part only | credentials 3 (FR-041) |
@@ -443,7 +443,7 @@ No event leads from "filled" back to "not filled".
 
 - One (1) answer has a maximum of 100 texts. p2p leaves out the ones after them, without a note. Whoever makes the list cuts it: the check of a policy for `publish_policy`, `share_policy`, and `p2p check`, the command `change_data`, and the load of a document. `contract.Read` and `CheckEntry` stop after 100 texts. This changes no answer, because every caller cuts its list in the same order. Reason: a request of 1 KB could otherwise fill the memory.
 - `publish_policy`, `share_policy`, and `p2p check` give first the texts about the policy (`policy-file.md`, section 8), and then those about the contract. If the contract has a mistake of its own, p2p does not compare it with `DATA`.
-- If a node or p2p-m refuses a version of a bundle (FR-052), the texts about it have this order: the contract, the data, and then the policy.
+- If a node or p2p-m refuses a version of a bundle (FR-052), the texts about it have this order: the policy, the contract, and then the data. Reason: the line in the log of p2p comes from the first text (`records.md`, chapter 6.3).
 - p2p cuts a name or a key from a request after 64 characters. This also counts for each single name inside `<path>`. p2p cuts first, and then escapes the name for the JSON Pointer. It never cuts an ID. Whoever puts a text into an answer calls `credential.Hide` on the complete text. The Go package `contract` cannot do this, because it does not import `credential`.
 - The number `<n>` stands in digits.
 
@@ -454,7 +454,7 @@ No event leads from "filled" back to "not filled".
 | `Version <number> has no entries after this change.` | the new number is 0 |
 | `Version <number> has less than half of its entries after this change.` | everything else that needs `confirm` (section 10) |
 
-The number of entries in a data set and the size of one entry have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth (section 16).
+The number of entries in a data set and the size of one entry have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth (section 16). With `all_versions` and without `replace_all`, each entry and key counts one (1) time for each version that the request covers. Reason: p2p-m repeats the work for each version, and all other changes wait for it. With `replace_all`, each entry counts only one (1) time. Reason: a daily update of all entries must not stop working because the lock got one more version. For this case, p2p-m checks the space (FR-030) before it compares the entries, and versions with the same data share one (1) comparison.
 
 Example of an entry in the own part: `[["acme","42"],["billing-admin"],4711]`. In the bundle: `[["acme","42"],["billing-admin"]]`.
 
@@ -668,6 +668,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | The body is too long | `The body is larger than 1 MiB.`, with the limit of the operation |
 | The body ends too early, or did not arrive in time | `The body is not complete.` |
 | More than 1,000,000 entries and keys together in the body of `change_data`. p2p-m counts them before it decodes the body | `The body has more than 1,000,000 entries and keys.` |
+| `all_versions` without `replace_all`, and the entries and keys of the body times the number of versions that the request covers are more than 1,000,000. p2p-m sees this after the rights, because it needs the lock for it | `The change has more than 1,000,000 entries and keys for all versions together. Send fewer of them, or change one (1) version at a time.` |
 | More than 10,000,000 names and values in the body of `change_data`. A value is every object, list, text, number, true, false, and null, also inside of others. p2p-m counts them together with the entries, and names the entries first if both are too many | `The body has more than 10,000,000 names and values.` |
 | The body as JSON | `The body is not valid JSON.`, `The body has a field that p2p-m does not know.`, `The body has a field two (2) times.`, `The body has a wrong form.` |
 | The body as a form. A body that arrived completely, but does not end with the last boundary of the form, gets the first text | `The body is not a form of the type multipart/form-data.`, `The form has a part that p2p-m does not know.`, `The form has the part description two (2) times.` |
@@ -678,7 +679,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | A text that is too long | `The name has more than 200 characters.` The same with `description` and 4,000, and `reason` and 1,000 |
 | `remove` together with `replace_all` | `The body has remove, but replace_all does not accept it.` |
 | An empty key in `metadata` | `A key in metadata is empty.` |
-| `metadata`, case `400-02` | `The metadata has more than 50 pairs.`, `A key in metadata has more than 500 characters.`, `metadata.owner is an object. Every value in metadata must be a text.`, `metadata.owner is empty. Every text in metadata needs one (1) character or more.`, `metadata.owner has more than 500 characters.` The first wrong key by its bytes counts |
+| `metadata`, case `400-02` | `The metadata has more than 50 pairs.`, `The metadata has more than 16 KiB of text.`, `A key in metadata has more than 500 characters.`, `metadata.owner is an object. Every value in metadata must be a text.`, `metadata.owner is empty. Every text in metadata needs one (1) character or more.`, `metadata.owner has more than 500 characters.` The first wrong key by its bytes counts |
 | `key` and `value` of a change in `metadata`, case `400-02` | `The key has more than 500 characters.`, `The value is an object. It must be a text.`, `The value has more than 500 characters.` |
 
 - A value that is no text is `an object`, `a list`, `a number`, `true or false`, or `null`.
@@ -787,7 +788,7 @@ A node keeps the ID next to its saved bundle, and refuses the bundle of another 
 | no installation | `p2p-m init` | works |
 | works | `pending` is written | saving. Other requests get answers from the old state |
 | saving | both roots are saved, and `pending` is deleted | works |
-| saving | the first root is refused, and no send was unclear | works, until the next comparison says something else. The requests of this save get `not_ready` |
+| saving | the save changed nothing, for example because the storage refused a file or the first root | not ready, until the comparison that is due at once (storage 8.4). The requests of this save get `not_ready` |
 | saving | any other failure before both roots are saved | unfinished. The requests get `outcome_unknown` |
 | saving | both roots are saved, but p2p-m cannot finish on its own disk | unfinished. The requests get a success |
 | works | p2p-m cannot write to its data folder | not ready. `compare_state` tries again after each `compare_interval`, and sooner if `pending` is there (records 7.3). `clean_storage` also tries after it cleaned the disk (storage 8.7) |

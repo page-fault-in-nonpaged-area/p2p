@@ -98,7 +98,7 @@ One (1) table for all three programs. A script needs only the code.
 | 6 | `unknown` | The command began to write, and something is not certain or not complete. | Perhaps. The text says what to run |
 
 - Codes 1 and 2 at the start are the same as in `config.md`, section 9. That section also owns the texts for them, such as `p2p-m: cannot start: /etc/p2p/p2p-m.yml, data_folder: Another p2p-m uses this folder. Stop it first.`
-- **A crash of a Go program also gives 2.** stderr then has a line that begins with `panic:` or `fatal error:`. After a crash of a host command, act as after 6. Each host command also catches a panic of its own goroutine after its first write, and ends with 6.
+- **A crash of a Go program also gives 2.** stderr then has a line that begins with `panic:` or `fatal error:`. After a crash of a host command, act as after 6. Each host command also catches a panic of its own goroutine after its first write. It then writes `A mistake in p2p:` with the Go type of the value and the stack to stderr, never the value, and ends with the line and the code of 6.
 - **Code 1 has one (1) exception.** If `take-over` or `put-back` saved the state, but cannot write the number to stdout, the code is 1, and the new state counts.
 - "No" means: no root in the storage and no `root` or `pending` on the host is different. New files in `parts/` that no root names do not count. The operation `clean_storage` of `serve` deletes them (section 1.8). An earlier change that `master-key` completed does not count either (section 3.5).
 - The port of the command line turns the outcome of a command into its text and its exit code. `main.go` only calls `os.Exit` with this number.
@@ -269,7 +269,8 @@ p2p signing-key --out <path>
 
 - The private key is `p2p_sk_` plus 43 characters from the 32 bytes of the Ed25519 seed, as `credentials.md` says. The file is ready to use as `signing_key_file` in `p2p-m.yml`.
 - The key for checking is the 32 bytes of the public key in standard base64 with padding, so 44 characters. It is not secret. Every config file of a node and of p2p-m has it too.
-- Make one (1) signing key for each installation (FR-057), and keep a copy outside of the storage. If it is lost, every node needs a new key for checking.
+- Make one (1) signing key for each installation (FR-057), and keep a copy outside of the storage.
+- If it is lost, make a new one, and follow the order in `config.md`, section 7. The old public key stays in `check_keys` until p2p-m has signed again. Reason: the stored state and the saved bundles of the nodes still have the old signature.
 - For a new signing key of a running installation, follow the order in FR-057. Section 3.3 says what `serve` does with it.
 
 Example. The seed here is the bytes 0 to 31:
@@ -407,7 +408,7 @@ The steps 4 to 6 are the first run of `compare_state`. The program does not begi
 | Both are there and differ, or only one (1) is there | `not_ready` | `The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back on the host.` |
 | The own part is right, but the root of the bundle is missing, or is not the one that the field `bundle` of the own part names | `not_ready` | The same text as for a difference. `take-over` repairs it |
 | p2p-m cannot write to its data folder | `not_ready` | `p2p-m cannot write to its data folder.` |
-| The signature of the own part in the storage is wrong | `not_ready` | `The signature in the storage is wrong. Run p2p-m put-back on the host.` |
+| The signature of the own part in the storage is wrong | `not_ready` | `The signature in the storage is wrong. Check check_keys in the config file, or run p2p-m put-back on the host.` |
 | The own part in the storage, the copy, or `pending` has a higher `format` than this release knows | `not_ready` | `The stored state comes from a newer release. Update p2p-m.` No command helps |
 | A version does not load, but this save does not add it | `degraded` | `p2p-m cannot load one (1) policy.` p2p-m accepts changes |
 | Nobody called an operation for the scheduler for sixty (60) seconds (section 1.8) | `degraded` | `The scheduler no longer calls p2p-m.` p2p-m accepts changes |
@@ -486,7 +487,7 @@ p2p-m master-key [--config <path>] [--out <path>]
 It makes a new master key and ends the old one at once (FR-047). It does not need the old one. Whoever controls the host can do this.
 
 1. If a root or `pending` has a higher `format` than this release knows, it ends with 4: `p2p-m: The stored state comes from a newer release. Update p2p-m.` Else it completes a change in `pending`, if nobody else changed the storage since (FR-056). If it cannot complete it, it ends with 6: `p2p-m: An earlier change is not complete. Run the command again.` If it completed the change, it writes `An earlier change is complete now.` to stderr, before its question. If `Nothing changed.` comes after this line, it speaks only about the new master key.
-2. It compares the copy with the storage. If both are empty, it ends with 4: `p2p-m: There is no installation yet. Run p2p-m init.` If they differ, it ends with 4: `p2p-m: The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back first.`
+2. It compares the copy with the storage. If both are empty, it ends with 4: `p2p-m: There is no installation yet. Run p2p-m init.` If one of the two sides has a wrong signature, it ends with 4 and the text of section 3.6 for this side. If they differ, it ends with 4: `p2p-m: The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back first.`
 3. It asks.
 4. It saves the SHA-256 of the new key in the own part, under the next number of the same series. The content of the bundle stays the same.
 5. Its record is `master_key_replaced` (FR-048). The record has no ID of a master key. `send_log` sends it after the next start of `serve`.
@@ -610,6 +611,7 @@ Highest on the nodes:      1766390400-4712
 take-over keeps:           1766390400-4712
 New bundle:                1797931200-4713
 Lost:                      nothing
+If another p2p-m uses this storage, stop it for good first. It refuses every request after this command.
 Every node takes over the new bundle. Nobody can undo this. Type yes to go on: yes
 p2p-m keeps the state of the storage. Start p2p-m serve now.
 1797931200-4713
@@ -632,12 +634,14 @@ Lost:                      every change after 1766390400-4710
                            The next version number of every lock goes up by 100.
                            Teams that published a version since then publish it again, and name its new number.
                            Access that someone removed since then works again.
+                           The master key of that state works again. Run p2p-m master-key before p2p-m serve.
+If another p2p-m uses this storage, stop it for good first. It refuses every request after this command.
 Every node takes over the new bundle. Nobody can undo this. Type yes to go on: yes
 p2p-m put its copy into the storage. Start p2p-m serve now.
 1797931200-4711
 ```
 
-- `Lost` says `nothing` if no seen number is higher than the kept number, and the two sides do not have the same number with other content. Else it has the four (4) lines above. It counts only numbers that p2p-m can prove.
+- `Lost` says `nothing` if no seen number is higher than the kept number, and the two sides do not have the same number with other content. Else it has the five (5) lines above. It counts only numbers that p2p-m can prove.
 - If `pending` holds a change, one more line comes after the two sides: `Not finished:              1766390400-4711, a change that nobody got an answer for`. If the number cannot be read, because `pending` is damaged, the line has the word `damaged` in its place.
 - If both sides have the same number, but not the same content, the next line is `The two sides have the same number, but not the same content.`
 - If the side that goes away has a wrong signature, the next line is `The side with the wrong signature can hold newer changes, which are then lost. Check check_keys in the config file first.`
@@ -651,7 +655,7 @@ Exit codes of both: 0, 1, 2, 4, 5, 6. After 6, the text says what to do (section
 3. Versions that someone published after the kept state are lost. Their teams publish them again, and name the new numbers in their code (FR-056). The current version of each lock is again the one of the kept state. The owner of each lock checks it (FR-064).
 4. After a restore, the old master key works again, and so does each app that someone deleted since the backup. Always run `p2p-m master-key` next, and then delete these apps again. Also run it after a `take-over` that follows an `init` with code 6, because nobody knows the master key then.
 5. A backup with an old signature needs the old key in `check_keys` (FR-057).
-6. Never run p2p-m on the old host again, or delete its data folder first. If it runs, it differs from the storage and refuses every request.
+6. Never run p2p-m on the old host again, or delete its data folder first. If it runs, it differs from the storage and refuses every request. Do not run `take-over` or `put-back` there, because the good p2p-m then refuses every request.
 
 ---
 

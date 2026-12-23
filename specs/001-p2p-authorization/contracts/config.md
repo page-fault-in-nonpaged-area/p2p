@@ -140,7 +140,7 @@ admin_secret_file: /run/secrets/p2p/admin   # optional, but without it nobody ca
 - **Two buckets are a must.** No node may read the own part (FR-049), and in R2 a lasting key can only be limited to a bucket, not to a folder.
 - **A lower limit deletes nothing.** If p2p already holds more than a new limit allows, p2p-m starts, and refuses only the changes that FR-030 lets a limit refuse.
 - **A limit reaches the nodes only through the bundle.** A node has no setting for the size of the bundle, because it trusts the signature.
-- **Memory.** With the default limits, p2p-m needs 2 GB of memory.
+- **Memory.** With the default limits and ordinary texts, p2p-m needs 2 GB of memory. An app or a lock with 16 KiB of metadata needs about 45 KB of it. No limit counts the metadata and the descriptions of all apps and locks together. So give p2p-m more memory if teams create tens of thousands of locks with long texts.
 
 ## 6. Files that the settings name
 
@@ -204,9 +204,9 @@ A service reads a file with a secret or a certificate when it uses it. It then t
 - **Key for the storage.** The answer of the storage to a request with a new key says whether the key works.
   - 200, 204, 304, 412, or 404 with the code `NoSuchKey`: the new key works. Until then, the last key that worked stays in memory (`credentials.md`, section 7).
   - 401 or 403: the new key is unusable. The service then sends the same request with the last key that worked. It tries the new key again with the first request after its next look at the file. The storage changes nothing when it answers 401 or 403, so this is also safe for a write.
-  - Every other answer, such as 429, 5xx, or a timeout, proves nothing. The service keeps both keys, and uses the new one for the next request.
+  - Every other answer, such as 429, 5xx, or a timeout, proves nothing. The same holds for 403 with the code `RequestTimeTooSkewed`, because then the clock of the host is wrong, and not the key. The service keeps both keys, and uses the new one for the next request.
 - **Access of the host to the storage.** If the host cannot get its own access while the service runs, this counts as a refused key: D7 or M4 (`records.md`, section 7). The next look tries again. Section 9 has the case at the start.
-- **Certificate.** A pair is unusable if the private key does not belong to the first certificate. An expired certificate is usable, and makes the service degraded through the rule about its lifetime (FR-055). During a renewal the two files can differ for a moment. The service then keeps the old pair until a later look finds a pair that fits. New connections use the new pair. Open connections stay.
+- **Certificate.** A pair is unusable if the private key does not belong to the first certificate, or if this certificate is not valid yet by the clock of the host. Reason: every client refuses such a certificate, and the old pair still works. The service takes over the new pair when its time begins. An expired certificate is usable, and makes the service degraded through the rule about its lifetime (FR-055). During a renewal the two files can differ for a moment. The service then keeps the old pair until a later look finds a pair that fits. New connections use the new pair. Open connections stay.
 - **Signing key.** A new key is unusable if its public key is not in `check_keys`. After p2p-m takes over a new key, it writes both parts again under the next number, first its own part (FR-057). It does this with the next save, or without a change at the next call of `compare_state`, also if no comparison is due (`storage-format.md`, section 8.9). `compare_state` looks at the signatures of both roots. p2p-m does the same at its start if another key signed at least one of the two roots. A save takes the key one time, at its beginning, and signs both parts with it.
 - **Admin secret.** The node keeps no old secret. If the file is unusable at a dump or a load, the node refuses this request (FR-014).
 - **Token for records or for the log of changes.** Only the form of section 6 counts. "The last token that worked" is the last one with the right form. If the receiver answers 401 or 403, the token is not unusable, and the service does not go back to an older token. `records.md`, section 4.4, says what happens then.
@@ -368,6 +368,7 @@ The placeholders in both example files are wrong values (`ACCOUNT_ID` has an und
 |---|---|---|
 | `certificate_file`, `certificate_key_file`, `signing_key_file` | Not readable, or empty | The first five texts of step 2, or `The file is empty.` |
 | `certificate_file` | No certificate in it, or the first one is damaged | `The file has no certificate.` |
+| `certificate_file` | The time of the first certificate has not begun | `The certificate is not valid yet.` |
 | `certificate_key_file` | No private key in it, or it is damaged, or it has a password | `The file has no private key.` |
 | `certificate_key_file` | It does not belong to the certificate | `The private key does not belong to the certificate.` |
 | `signing_key_file` | Wrong form | `The file has no complete signing key.` |
@@ -413,7 +414,8 @@ A new setting needs a reason (constitution, principle VI). These numbers are fix
 | Time in which a client must send the next 64 KiB of a load (`load_bundle`) | 60 s | A load has no limit for its whole body. A client that stops sending must not stop every later load |
 | Largest header of a request, with its first line, both services | 8,192 bytes | A larger one gets a plain 431 |
 | Time for an answer of p2p-m at `listen`, from the end of the body to the last byte of the answer | 5 min | A slow reader keeps the files of an old state. After this time, p2p-m ends the context of the request and releases the state. It closes the connection, but a request in a save gets its answer first. An early upload then ends, and so does a change that no save has taken yet. Nothing changes. A change that a save already took goes on to its end, also if this request leads the save. Its files stay protected until then. The reader of an answer that comes after the 5 min has 60 s for it. `storage-format.md`, section 8.1, says which requests wait for the end of the save. An operation at `local_listen` has no such limit, because it goes on to its own end |
-| Time that a connection can stay open without a request, both services | 60 s, from the end of the last answer | The guard keeps an idle connection for 30 s (`guard.md`, section 13). If the service closed it earlier, a question could meet a connection that is just closing |
+| Time that a connection can stay open without a request, both services | 60 s, from the end of the last answer. A client without a valid credential gets no second request (`credentials.md`, section 4) | The guard keeps an idle connection for 30 s (`guard.md`, section 13). If the service closed it earlier, a question could meet a connection that is just closing |
+| Open connections, both services | no limit | Each one needs about 54 KB of memory. With a limit, a stranger could fill all places and keep out the apps. So let only the network of the apps reach a node, only the network of the company reach p2p-m, and give the container memory beyond the bundle |
 | Address form for the bucket | path style, `https://<endpoint>/<bucket>/<folder>/<object>` | It works with R2, S3, and the test server |
 | Certificate authorities | those of the host. `SSL_CERT_FILE` and `SSL_CERT_DIR` can name other places for them (section 1) | A team with its own authority adds it on the host, or names it through one of these variables. A new authority needs a restart. No setting can switch the check off (FR-020) |
 
