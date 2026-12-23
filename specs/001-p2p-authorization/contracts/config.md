@@ -58,7 +58,7 @@ The kinds of values:
 
 | Setting | Kind | Default | Allowed values | Form | Meaning |
 |---|---|---|---|---|---|
-| `poll_interval` | duration | `5s` | `1s` to `1h` | S | The time from the start of one look for a newer bundle to the start of the next one (FR-050). The command `pull_bundle` decides from it whether a look is due. Two looks after the start do not wait for it (`storage-format.md`, section 9.1). A value above `5s` can break the times in SC-005 |
+| `poll_interval` | duration | `5s` | `1s` to `1h` | S | The time from the start of one look for a newer bundle to the start of the next one (FR-050). The command `pull_bundle` decides from it whether a look is due, and a call that comes at most 250 ms too early counts. Three looks do not wait for it (`storage-format.md`, section 9.1). A value above `5s` can break the times in SC-005 |
 | `bundle` | group | none, needed | the five settings below | S | The place of the bundle |
 | `bundle.endpoint` | text | none, needed | `https://`, a host name or IPv4 address, and an optional port. No user, path, query, or slash at the end. A maximum of 255 characters | S | The address of the storage. A plain `http://` address is wrong, because all traffic is encrypted (FR-020) |
 | `bundle.region` | text | none, needed | `^[a-z0-9-]{1,64}$` | S | R2 takes `auto` |

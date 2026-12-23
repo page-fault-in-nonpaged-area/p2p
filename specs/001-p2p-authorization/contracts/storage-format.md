@@ -900,10 +900,13 @@ If the signature of at least one (1) of the two roots does not belong to the pre
 
 The command `pull_bundle` does these steps. The scheduler calls it every second (FR-065), and a node with storage calls it once itself before it opens its ports. It looks into the storage when `poll_interval` has passed since the start of the last look. Only one (1) call works at a time. The same command tries refused versions again every minute (FR-052), and a failed save (section 9.3). Each call also looks at the room on the disk if the last look at it is one (1) minute old or older (FR-051, and D20 in `records.md`, section 7.2). On a standalone node it does all of this too, but never looks into the storage.
 
-**Two (2) looks do not wait for `poll_interval`** (`commands.md`, section 4, steps 5 and 6):
+A call that comes at most 250 ms too early looks too. Reason: a scheduler that calls every second is a moment early now and then, and the look would otherwise come one (1) second later. The node then waits for less than 500 ms, except before the first two looks below. It chooses this time at random when it starts, and keeps it. Reason: the schedulers of all nodes call at the same moment, and the storage would otherwise get all requests at once.
+
+**Three (3) looks do not wait for `poll_interval`.** `commands.md`, section 4, steps 5 and 6, describes the first two:
 
 - If `start_wait` ended the first look, the next call goes on with the files that are still missing. The node keeps what it already built from the others.
 - If the node has no usable bundle, although the signature of its saved root is right, the next call looks again and reads the root without a condition. If the root in the storage has the same number and the same bytes as the saved root, the node takes this bundle all the same. It still refuses a lower number. Reason: the node would otherwise find nothing new, and stay without a bundle.
+- If the storage gave no answer at all, for the root or for a file, the next call looks again. No answer means a timeout, no connection, or a wrong certificate. After every answer with an HTTP status, such as 403, 429, or 503, `poll_interval` counts. Reason: after an outage, the node then has the newest bundle about one (1) second after the storage is back.
 
 1. GET `<folder>/root` with `If-None-Match` and the `ETag` of the last root that it could open. The timeout is five (5) seconds. At 304, nothing is new, and a node that refused this root stays degraded. In these cases, the node reads without the condition: after a failed download, without a usable bundle, and after a root that it could not open, because of its size, its form, or its signature. Reason: a root can arrive damaged one (1) time.
 2. Check in this order: size, form of the envelope, `payloadType`, signature. Then read only `format`. Then read the complete payload.
@@ -923,7 +926,7 @@ The command `pull_bundle` does these steps. The scheduler calls it every second 
    - Example: at its start, a node has no bundle in memory yet. `pull_bundle` then hands over all files, and most of them come from the disk.
 6. Save the bundle (section 9.3).
 
-If a file gives 429, 5xx, a timeout, or a broken connection, the node sends this GET again, with a maximum of five (5) sends in all. It waits 100, 200, 400, and 800 ms before the second to the fifth send, each changed by a random part of up to 20 percent. If the fifth send fails too, the node keeps its bundle, is degraded, and looks again after `poll_interval`. The node keeps every file that it downloaded with the right SHA-256, in memory, until it takes over a bundle or a newer root no longer names the file. While it has a file, it does not download it again. After a save that failed, section 9.3 says which files stay longer.
+If a file gives 429, 5xx, a timeout, or a broken connection, the node sends this GET again, with a maximum of five (5) sends in all. It waits 100, 200, 400, and 800 ms before the second to the fifth send, each changed by a random part of up to 20 percent. If the fifth send fails too, the node keeps its bundle, is degraded, and looks again as above. The node keeps every file that it downloaded with the right SHA-256, in memory, until it takes over a bundle or a newer root no longer names the file. While it has a file, it does not download it again. After a save that failed, section 9.3 says which files stay longer.
 
 If a file gives 404 or 403, the node reads the root again without a condition. If the root is a new one, it begins again at step 2. If it is the same one, or after five (5) new roots in a row, the node keeps its bundle, is degraded, and looks again after `poll_interval`.
 
