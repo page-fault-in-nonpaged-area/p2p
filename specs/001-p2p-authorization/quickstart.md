@@ -430,16 +430,16 @@ call p2pd-0003-412-04 alone PUT "$N0/v1/bundle" --header "If-Match: $OLD" --json
 **Scenario 4: a stopped node.**
 
 ```bash
-QUESTIONS=$(wc -l < "$Q/log/alone.jsonl")
+ASKED=$(curl --silent --cacert "$Q/tls/ca.crt" "$N0/health" | jq -c '.metrics | [.decisions, .refused, .records_lost]')
 stop alone
 shows "within 200 ms: true result: p2p: no decision: node_unreachable: " shop $BILLS 42 acme
 ```
 
-**Records.** Every question left one (1) record, and no record holds a pass or the value of a fact (FR-013).
+**Records.** Every question left one (1) record, and no record holds a pass or the value of a fact (FR-013). The node counts its decisions, its refusals, and the records that it lost. The file must have as many.
 
 ```bash
 jq -rc '[.kind, .result, .lock, .version, .caller]' "$Q/log/alone.jsonl"
-verdict true "$([ "$(wc -l < "$Q/log/alone.jsonl")" -ge "$QUESTIONS" ] && [ "$QUESTIONS" -gt 10 ] && echo true)" "one record for each question"
+verdict "$ASKED" "$(jq -sc '[(map(select(.kind == "decision")) | length), (map(select(.kind == "refusal")) | length), 0]' "$Q/log/alone.jsonl")" "records of decisions and refusals, and lost ones"
 verdict 0 "$(grep -c -e p2p_ap_ -e acme "$Q/log/alone.jsonl")" "records with a pass or with the value of a fact"
 ```
 
