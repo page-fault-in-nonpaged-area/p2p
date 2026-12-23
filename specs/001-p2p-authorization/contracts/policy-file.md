@@ -244,6 +244,9 @@ A policy can define its own function or variable with any of these names, also w
 
 - **Steps:** every call and every guard costs the ten (10) steps of starlark-go. A function of the policy costs ten (10) more at its start. The call of `evaluate` by p2p costs ten (10) steps in all. A turn of a loop or a comprehension costs ten (10), because starlark-go counts ten (10) steps for each jump back. A turn that ends with `break` or `return` costs 0. `and`, `or`, and a conditional expression cost 0 or 10 more, as starlark-go counts. The tables below give what comes on top. Each row for an operator is one (1) guard. A method is two (2) calls, one (1) for the read of its name and one (1) for the method.
 - **Memory:** the number of bytes that an operation builds. p2p adds all of them up, and never subtracts. This limits what a decision builds in total, not what it holds at one time.
+- **p2p also builds values itself, and they cost their bytes too**, with everything inside of them. Example: `["viewer"]` costs 64 + 16 + 6 = 86 bytes.
+  - It builds each fact that the policy declares, before the policy starts.
+  - It builds a small value of a table again at each read with `y[x]` or `get`. The read pays its steps first. A value is small if its canonical JSON has a maximum of 256 bytes. A larger value is there from the start, so a read of it costs no bytes.
 - A guard checks the types first, then the memory, then the steps, and then does the work. A wrong type is thus `policy_failed`, also if the cost would be too high. This is about the types of the arguments, and not about what lies inside of them. If an operation passes both limits, the answer names the memory.
 - For `%`, `format`, `repr`, `str`, and `fail`, nobody knows the size of the result before the work. The guard first checks that the estimate with `r` fits into the memory that is left. After the work, it adds the real size and not the estimate. The steps always follow the estimate.
 - The bytes are those that stay. While a list or a dict grows, Go can allocate about two (2) times as much. In a measurement, a dict with 1,000 entries allocated 253 bytes for each entry in total, and a list with 10,000 calls of `append` 67 bytes for each item.
@@ -288,7 +291,7 @@ A policy can define its own function or variable with any of these names, also w
 | `x in y`, list or tuple | for each item, the smaller of `w(x)` and `w(item)` | 0 |
 | `x in y`, dict, table, or facts | `w(x)` | 0 |
 | `x in y`, text | `t(x) + t(y)` | 0 |
-| `y[x]`, dict, table, facts, or `data` | `w(x)` | 0 |
+| `y[x]`, dict, table, facts, or `data` | `w(x)` | 0, but a small value of a table costs its bytes |
 | `y[i]`, list, tuple, or text | 0 | 0 |
 | `y[a:b:c]` | `t` or `n` of the result | the result |
 | `y[x] = v` on a dict, `{x: v}`, and each entry of a dict comprehension | `w(x)` for each entry | as a dict |
@@ -345,7 +348,7 @@ They can come later without breaking a policy. The other way round is not possib
 | Type | Method | More steps | Bytes |
 |---|---|---|---|
 | dict | `get`, `pop`, `setdefault` | `w(key)` | 128 for a new entry |
-| table, facts | `get` | `w(key)` | 0 |
+| table, facts | `get` | `w(key)` | 0, but a small value of a table costs its bytes |
 | dict | `items` | `n` | 64, plus 64 for each entry |
 | dict | `keys`, `values` | `n` | new list |
 | dict | `popitem`, `clear` | `n` | 0 |

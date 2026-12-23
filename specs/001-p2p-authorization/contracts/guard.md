@@ -529,6 +529,7 @@ func (n *Node) Questions() []Question
 - An answer has every field that the API gives it for its state code. The values that the test does not choose, such as `bundle`, `decision_id`, `highest_version`, and the environment `dev`, are those of the examples in `p2p-d.openapi.yml`.
 - The facts in `Questions` come from JSON. A number is a `json.Number`, a list is `[]any`, and an object is `map[string]any`. Do not compare them with `reflect.DeepEqual` with the facts that you sent.
 - There is no "allow everything".
+- The stand-in answers `bad_request` to a question whose JSON a node refuses: a name two (2) times in one object, half of a character such as `\ud800`, or bytes that are not UTF-8. A fact of the type `json.RawMessage` can have such a mistake.
 - A wrong lock, a zero version, an empty caller, or a value without a JSON form ends the test with `t.Fatal`. Call these methods only from the goroutine of the test.
 
 ```go
@@ -558,12 +559,18 @@ bills, err := guard.New("lock_b7x4t1n8", guard.VersionNumber(1), guard.Options{
 if err != nil {
 	return err
 }
-return bills.Run(ctx, session.UserID, guard.Facts{"organization": organization}, func() {
+```
+
+This part stands at the start of the app. The next one stands in the code that answers a request:
+
+```go
+err := bills.Run(ctx, session.UserID, guard.Facts{"organization": organization}, func() {
 	showBills(w, organization)
 })
 ```
 
-Count: every line of the example without the lines of the block, plus the `import` line of the package. That is nine (9) and one (1), so ten (10).
+- Count: every line of both parts without the lines of the block, plus the `import` line of the package. That is nine (9) and one (1), so ten (10).
+- The example has two (2) parts on purpose. Each guard keeps a connection of its own open for thirty (30) seconds. A guard for each request would thus leave one (1) open connection for each request, in the app and at the node.
 
 ## 12. What the documentation for developers says
 
