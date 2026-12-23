@@ -764,7 +764,7 @@ The code of p2p-m has these errors for all other ends (`installation.Host`). The
 
 ### 8.5 Comparison
 
-p2p-m reads both roots with GET and `If-None-Match`. An answer 304 means the bytes of the last read. It does this in the first call of `compare_state` after its start, after each `compare_interval`, before each save, and before each batch of deletions (FR-056).
+p2p-m reads both roots with GET and `If-None-Match`. An answer 304 means the bytes of the last read. After a comparison whose result is none of the rows 1, 4, 5, and 6 below, the next one reads both roots without the condition. Reason: a root can arrive damaged one (1) time, and p2p-m would otherwise refuse every request until someone restarts it. p2p-m compares in the first call of `compare_state` after its start, after each `compare_interval`, before each save, and before each batch of deletions (FR-056).
 
 The command `compare_state` makes the regular comparison. The scheduler calls it every second (FR-065). A comparison is due when `compare_interval` has passed since `compare_state` began its last one, when a try of section 8.4 is due, or when a save changed nothing (section 8.4). After the start of p2p-m, the first call is due at once. The comparisons of a save and of `clean_storage` do not count. Reason: `clean_storage` compares every minute, so a regular comparison could otherwise never become due. But only the regular one goes on with a save in `pending`.
 
@@ -905,7 +905,7 @@ The command `pull_bundle` does these steps. The scheduler calls it every second 
 - If `start_wait` ended the first look, the next call goes on with the files that are still missing. The node keeps what it already built from the others.
 - If the node has no usable bundle, although the signature of its saved root is right, the next call looks again and reads the root without a condition. If the root in the storage has the same number and the same bytes as the saved root, the node takes this bundle all the same. It still refuses a lower number. Reason: the node would otherwise find nothing new, and stay without a bundle.
 
-1. GET `<folder>/root` with `If-None-Match` and the `ETag` of the last root that it handled. The timeout is five (5) seconds. At 304, nothing is new, and a node that refused this root stays degraded. After a failed download, the node reads without the condition. So does a node without a usable bundle.
+1. GET `<folder>/root` with `If-None-Match` and the `ETag` of the last root that it could open. The timeout is five (5) seconds. At 304, nothing is new, and a node that refused this root stays degraded. In these cases, the node reads without the condition: after a failed download, without a usable bundle, and after a root that it could not open, because of its size, its form, or its signature. Reason: a root can arrive damaged one (1) time.
 2. Check in this order: size, form of the envelope, `payloadType`, signature. Then read only `format`. Then read the complete payload.
 3. Check the installation and the number. At the start of a node, its own bundle is the one in `bundle/root`, if the signature is right, and if it does not name another installation than the file `installation`:
 
