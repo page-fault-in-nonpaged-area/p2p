@@ -830,7 +830,9 @@ Rule: The team that runs p2p can change every number that this section calls a d
     - a declared fact is null or has the wrong type
   - p2p-d MUST name the fact, and MUST NOT repeat its value.
   - p2p-d MUST hide facts that the policy does not declare from the policy.
-  - p2p-d MUST write the names of hidden facts into the decision record and into the message of its answer.
+  - p2p-d MUST write the names of hidden facts into the decision record.
+    - If the policy gave an output, the message of the answer MUST also name them.
+    - The message names a maximum of ten (10) facts, and then says how many more there are.
     - Reason: A developer otherwise believes that a fact counts, although the policy never sees it.
   - If a question has a hidden fact and also lacks a declared fact, p2p-d MUST refuse the question and name both facts.
     - Reason: Someone probably misspelled a name.
@@ -858,6 +860,8 @@ Rule: The team that runs p2p can change every number that this section calls a d
     - The answer of a health check has no message and no state code (FR-055).
     - A policy file and a dump come without a message. Their state code is in the header `P2p-State`.
       - Reason: The file stays exactly as someone sent it, and a person can load the dump again unchanged.
+    - Some requests never reach an operation. They get only an HTTP status, without a message, a state code, or a decision record.
+      - Examples: an unknown address or method, broken HTTP, a header that is too large, and a body that never begins.
 - **FR-009**: Ordinary Starlark
   - p2p-d MUST run a policy as ordinary Starlark.
   - A policy MUST be self-contained.

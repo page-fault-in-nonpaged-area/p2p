@@ -111,7 +111,7 @@ If the policy gave an output, the `message` names the hidden facts, in the order
 - one (1): `The policy gave an output. It did not see the fact month, because this version does not declare it.`
 - more: `The policy gave an output. It did not see the facts month, week, because this version does not declare them.`
 
-The operation `ask` hides every credential of p2p in the finished message (`credentials.md`, section 3). The messages with names cut a name after 64 characters. They have a maximum of ten (10) sentences or ten (10) hidden names, and then `And 3 more.` with the real number **(proposed)**. This is a sentence of its own, and always the last one of the message. The number counts the problems or the names that the message leaves out.
+The operation `ask` hides every credential of p2p in the finished message (`credentials.md`, section 3). The messages with names cut a name after 64 characters. They have a maximum of ten (10) sentences or ten (10) hidden names, and then `And 3 more.` with the real number **(proposed)**. This is a sentence of its own, and always the last one of the message. The number counts the problems or the names that the message leaves out. If this cut would leave out every fact that the version does not know, the last sentence before the number names the first of them. Reason: it is probably the misspelled name (FR-007).
 
 Example with thirteen (13) hidden facts: `The policy gave an output. It did not see the facts a, b, c, d, e, f, g, h, i, j, because this version does not declare them. And 3 more.`
 
