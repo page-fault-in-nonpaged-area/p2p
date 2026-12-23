@@ -117,6 +117,8 @@ One (1) table for all three programs. A script needs only the code.
 - In this section, a signal is SIGINT, SIGTERM, or SIGHUP. A closed terminal sends SIGHUP.
 - Before the answer `yes`, a signal ends a host command with 4: `p2p-m: A signal stopped the command. Nothing changed.`
 - After it, the first signal changes nothing, because the command is about to finish. A second signal ends it at once with 6. Before that, the program writes the text of `ErrOutcomeUnknown` for this command to stderr (section 3.2), so that the person knows what to run. The file of `--out` can then stay.
+- SIGHUP counts only as the first signal. After the first signal of any kind, the program ignores it. Reason: a closed terminal can send it two (2) times, and this must not cut off a save.
+- If two (2) signals come right after each other before the answer, the second one can end the command with 6 before it could end with 4. Nothing changed then.
 - A signal while `p2p` waits for its input ends it with 4: `p2p: A signal stopped the command.`
 
 ### 1.8 Operations for the scheduler
@@ -525,7 +527,7 @@ FR-056 wants the command to show its numbers before the person says which number
 1. **Without `--highest-on-nodes`**, the command shows both sides, says what to do next, and ends with 4. It asks nothing and changes nothing. The code is not 0, so that a script does not take this for success.
 2. **With `--highest-on-nodes`**, it shows both sides again, asks, and acts.
 
-`--highest-on-nodes` is the highest `bundle` in the health checks of all nodes. It has the form `^[0-9]{1,16}-[0-9]{1,16}$`, such as `1766390400-4712`. Each of the two (2) numbers is at most 9007199254740991, and has no zero in front, except for `0` itself. Everything else is a usage error with code 2: `p2p-m: The value of --highest-on-nodes is wrong. It has the form of a bundle number, such as 1766390400-4712.` If the value is so high that no higher bundle number is possible, the command ends with 4: `p2p-m: No bundle number above the highest one is possible. Nothing changed. Check the value of --highest-on-nodes.` If there is no node, or no node has a bundle, it is `0-0`, which is also what such a node shows.
+`--highest-on-nodes` is the highest `bundle` in the health checks of all nodes. It has the form `^[0-9]{1,16}-[0-9]{1,16}$`, such as `1766390400-4712`. Each of the two (2) numbers is at most 9007199254740991, and has no zero in front, except for `0` itself. Everything else is a usage error with code 2: `p2p-m: The value of --highest-on-nodes is wrong. It has the form of a bundle number, such as 1766390400-4712.` The command looks at the value after the config file, the signing key, and the lock. If the value is so high that no higher bundle number is possible, the command ends with 4: `p2p-m: No bundle number above the highest one is possible. Nothing changed. Check the value of --highest-on-nodes.` If there is no node, or no node has a bundle, it is `0-0`, which is also what such a node shows.
 
 #### What the command shows
 

@@ -579,7 +579,7 @@ A question whose answer never arrived can still have a record. An answer without
 - "The receiver does not accept" comes at the first failed try, and at most once every minute, also if the receiver came back in between. "The receiver accepts again" comes only after such a line. The line about a file of the log of changes follows the same rule.
 - "Records are lost" comes from `send_records`, also from a call that finds another one at work. It thus also comes while a call hangs.
 - `setting` is the name of a setting, such as `bundle.credentials_file`.
-- `storage` is `bundle` or `own_part`. A call of `clean_storage` writes this line one time for each storage in which a list or a deletion failed.
+- `storage` is `bundle` or `own_part`. A call of `clean_storage` writes this line one time for each storage in which a list, a deletion, or the upload of a missing file failed.
 - "A request ended" has no `state` if the answer has no state code: `GET /health`, an unknown path or method, a request that a mistake in p2p ended, and a request of p2p-m that got no answer, because its time ended. A request whose client went away can have a `state`, because the HTTP library does not tell p2p-m about it. `operation` is left out for an unknown path or method.
 
 In each program, one place in the code holds all of this. It knows every line and every attribute of the table.
