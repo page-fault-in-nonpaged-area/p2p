@@ -3153,6 +3153,7 @@ paths:
         - `dev/p-p2pm-000i-422-07`: An entry does not fit the contract, or a key is there two (2) times.
         - `dev/p-p2pm-000i-422-08`: The locks of an owner or the bundle get too big.
         - `dev/p-p2pm-000i-503-09`: p2p-m has a problem with the storage.
+        - `dev/p-p2pm-000i-503-0e`: p2p-m works on other large changes of data.
         - `dev/p-p2pm-000i-504-0a`: p2p-m cannot tell whether it saved the change.
       x-requirements:
         - FR-030
@@ -3180,6 +3181,7 @@ paths:
         422-07: check_failed
         422-08: over_limit
         503-09: not_ready
+        503-0e: not_ready
         504-0a: outcome_unknown
       parameters:
         - $ref: '#/components/parameters/lock'
@@ -3377,7 +3379,9 @@ paths:
                     message: The locks of an owner already hold 50 MiB.
                     state: dev/p-p2pm-000i-422-08
         '503':
-          description: p2p-m has a problem with the storage.
+          description: |-
+            - p2p-m has a problem with the storage.
+            - p2p-m works on other large changes of data.
           content:
             application/json:
               schema:
@@ -3388,6 +3392,11 @@ paths:
                   value:
                     message: p2p-m cannot reach the storage. Try again later.
                     state: dev/p-p2pm-000i-503-09
+                case_0e:
+                  summary: p2p-m works on other large changes of data.
+                  value:
+                    message: p2p-m works on other large changes. Try again later.
+                    state: dev/p-p2pm-000i-503-0e
         '504':
           description: p2p-m cannot tell whether it saved the change.
           content:

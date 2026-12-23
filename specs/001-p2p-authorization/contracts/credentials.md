@@ -320,7 +320,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 - `pending` and `confirm` accept exactly `true` and `false`. Everything else is a mistake, also `1`, `True`, and an empty text.
 - An empty value of `after`, `lock`, `app`, or `copied_from` is a mistake. `copied_from` accepts the ID of a shared policy, the ID of an app, or the name of a built-in policy, such as `caller_listed/1`. Another form is a mistake.
 - `key` of `read_data` compares complete texts from the start of the key. Example: `?key=acme&key=42`. More texts than the contract has, or an empty text, fit no entry. The answer is `000h-200-01` with an empty list and the revision.
-- A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together. A body of `change_data` also has a maximum of 1,000,000 entries and keys together.
+- A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together. A body of `change_data` also has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth.
 
 **The form of `publish_policy` and `share_policy`** is `multipart/form-data`. Another content type is a mistake, and so is everything that this table calls a mistake.
 
@@ -381,7 +381,7 @@ Example: a form with `description`, `built_in=caller_listed/1`, and `copy_data=y
 | `publish_policy` | `000f` | `503-09` | `401-03` | `403-0b` | `400-00` | `403-04`, `404-05`, `404-0c` | `422-07`, `422-08` | `504-0a` |
 | `delete_policy` | `000g` | `503-05` | `401-02` | `403-07` | `400-00` | `403-03`, `404-04` | `409-08` | `504-06` |
 | `read_data` | `000h` | `503-05` | `401-02` | `403-06` | `400-00` | `403-03`, `404-04` | none | none |
-| `change_data` | `000i` | `503-09` | `401-02` | `403-0d` | `400-00` | `403-03`, `404-04` | `409-05`, `409-06`, `422-07`, `422-08` | `504-0a` |
+| `change_data` | `000i` | `503-09`, and `503-0e` with step 4 | `401-02` | `403-0d` | `400-00` | `403-03`, `404-04` | `409-05`, `409-06`, `422-07`, `422-08` | `504-0a` |
 | `share_policy` | `000j` | `503-07` | `401-03` | `403-04` | `400-00` | none | `422-05`, `422-06` | `504-08` |
 | `list_shared_policies` | `000k` | `503-05` | `401-03` | `403-04` | `400-00` | none | none | none |
 | `show_shared_policy` | `000l` | `503-05` | `401-02` | `403-03` | `400-00` | `404-04` | none | none |

@@ -454,7 +454,7 @@ No event leads from "filled" back to "not filled".
 | `Version <number> has no entries after this change.` | the new number is 0 |
 | `Version <number> has less than half of its entries after this change.` | everything else that needs `confirm` (section 10) |
 
-The number of entries in a data set and the size of one entry have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together (section 16).
+The number of entries in a data set and the size of one entry have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth (section 16).
 
 Example of an entry in the own part: `[["acme","42"],["billing-admin"],4711]`. In the bundle: `[["acme","42"],["billing-admin"]]`.
 
@@ -668,6 +668,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | The body is too long | `The body is larger than 1 MiB.`, with the limit of the operation |
 | The body ends too early, or did not arrive in time | `The body is not complete.` |
 | More than 1,000,000 entries and keys together in the body of `change_data`. p2p-m counts them before it decodes the body | `The body has more than 1,000,000 entries and keys.` |
+| More than 10,000,000 names and values in the body of `change_data`. A value is every object, list, text, number, true, false, and null, also inside of others. p2p-m counts them together with the entries, and names the entries first if both are too many | `The body has more than 10,000,000 names and values.` |
 | The body as JSON | `The body is not valid JSON.`, `The body has a field that p2p-m does not know.`, `The body has a field two (2) times.`, `The body has a wrong form.` |
 | The body as a form. A body that arrived completely, but does not end with the last boundary of the form, gets the first text | `The body is not a form of the type multipart/form-data.`, `The form has a part that p2p-m does not know.`, `The form has the part description two (2) times.` |
 | The sources of `publish_policy` | `The policy is missing. Send file with contract, or built_in, or shared_policy.`, `The form has more than one (1) policy. Send file with contract, or built_in, or shared_policy.`, `The file is missing.`, `The contract is missing.` |
