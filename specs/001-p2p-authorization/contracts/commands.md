@@ -69,6 +69,7 @@ A command that needs a secret reads it like this:
 - If the command cannot make or write the file for another reason, such as a missing folder or a full disk, it ends with 1: `p2p: The file /secure/a1.pass cannot be written.` For `init` and `master-key`, this code holds only before the save. After the save, section 3.2 counts.
 - If the command cannot write its result to stdout, it ends with 1: `p2p: The result cannot be written.` For `init` and `master-key` after the save, section 3.2 counts.
 - If the host gives no random bytes, the command ends with 1: `p2p: The command could not do its work.`
+- Someone who closes stdout before the start, as in `p2p-m init >&-`, sees neither the result nor a mistake. The Go runtime then opens `/dev/null` in its place. `master-key` makes a new key. The same holds for a question and a closed stderr.
 - The stdout of a container often goes into a log. Use `--out` there.
 
 ### 1.4 What goes where

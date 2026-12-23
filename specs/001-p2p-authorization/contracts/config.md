@@ -306,7 +306,7 @@ A line has one of these forms:
 | `standalone` with `poll_interval`, `bundle`, `check_keys`, or `start_wait` | that of the other setting | the other setting | `The setting cannot be together with standalone.` |
 | `records_token_file` without an `https://` address in `records` | that of `records_token_file` | `records_token_file` | `The setting needs an address with https in records.` |
 | `change_log_token_file` without an `https://` address in `change_log` | that of `change_log_token_file` | `change_log_token_file` | `The setting needs an address with https in change_log.` |
-| Same endpoint (without regard to capital letters) and same bucket in both parts of p2p-m | that of `own_part.bucket` | `own_part.bucket` | `The bucket must be another one than in bundle.` |
+| Same endpoint (without regard to capital letters, and a missing port is 443) and same bucket in both parts of p2p-m | that of `own_part.bucket` | `own_part.bucket` | `The bucket must be another one than in bundle.` |
 | A needed setting is missing | no | yes | `The setting is missing.` |
 
 - The name of an unknown setting can itself be a secret that someone put there by mistake. Names of p2p have only small letters and underscores. Every secret of p2p has a digit in its prefix, so the service never prints one.
@@ -329,7 +329,8 @@ A line has one of these forms:
 | Every setting that ends in `_file` | `an absolute path, such as /run/secrets/p2p/node.crt` |
 | `standalone` | `true` |
 | `start_wait` | `a duration from 1s to 5m, such as 10s` |
-| `listen` | `an IP address and a port, such as 0.0.0.0:8443` |
+| `listen` of p2p-d | `an IP address and a port, such as 0.0.0.0:8443` |
+| `listen` of p2p-m | `an IP address and a port, such as 0.0.0.0:8444` |
 | `local_listen` of p2p-d | `a loopback address and a port, such as 127.0.0.1:8081` |
 | `local_listen` of p2p-m | `a loopback address and a port, such as 127.0.0.1:8082` |
 | `data_folder` of p2p-d | `an absolute path, such as /var/lib/p2p-d` |
