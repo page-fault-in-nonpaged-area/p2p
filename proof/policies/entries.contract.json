@@ -1,0 +1,7 @@
+{
+  "roles": {
+    "description": "Who has which roles in a project. The organization, the project, and the user are the IDs of the calendar.",
+    "key": ["organization", "project", "user"],
+    "value": {"type": "list", "items": {"type": "text"}}
+  }
+}

@@ -1,0 +1,181 @@
+{
+ "entries-100k": {
+  "opa": {
+   "name": "set-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "node": {
+   "name": "node",
+   "system": "node"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  }
+ },
+ "entries-1m": {
+  "opa": {
+   "name": "set-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "node": {
+   "name": "node",
+   "system": "node"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  }
+ },
+ "locks-10k": {
+  "opa": {
+   "name": "single-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-last-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "node": {
+   "name": "node",
+   "system": "node"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  }
+ },
+ "change-one": {
+  "opa": {
+   "name": "set-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "node": {
+   "name": "node",
+   "system": "node"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  }
+ },
+ "change-all": {
+  "opa": {
+   "name": "set-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "node": {
+   "name": "node",
+   "system": "node"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  }
+ },
+ "rules": {
+  "opa": {
+   "name": "rules-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "node": {
+   "name": "node",
+   "system": "node",
+   "lock": "lock_rulestable"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "lock": "lock_rulestable",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  },
+  "node-loop": {
+   "name": "node-loop",
+   "system": "node",
+   "lock": "lock_rulesloop"
+  }
+ },
+ "memory": {
+  "opa": {
+   "name": "memory",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy",
+    "members",
+    "version-1",
+    "version-2",
+    "version-3"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "node": {
+   "name": "node",
+   "system": "node"
+  },
+  "node-raised": {
+   "name": "node-raised",
+   "system": "node",
+   "limits": {
+    "decisions_at_once_per_version": "16",
+    "decisions_at_once_per_lock": "16"
+   }
+  }
+ }
+}

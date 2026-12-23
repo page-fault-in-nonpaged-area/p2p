@@ -1,0 +1,1234 @@
+{
+ "entries-100k": {
+  "list-first": {
+   "name": "list-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-first-ro": {
+   "name": "list-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-first-o1": {
+   "name": "list-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-first-o1-ro": {
+   "name": "list-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-last": {
+   "name": "list-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-last-ro": {
+   "name": "list-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-last-o1": {
+   "name": "list-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-last-o1-ro": {
+   "name": "list-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-authz": {
+   "name": "list-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "list-authz-ro": {
+   "name": "list-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "list-authz-o1": {
+   "name": "list-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "list-authz-o1-ro": {
+   "name": "list-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "set-first": {
+   "name": "set-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-first-ro": {
+   "name": "set-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-first-o1": {
+   "name": "set-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-first-o1-ro": {
+   "name": "set-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-last": {
+   "name": "set-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-last-ro": {
+   "name": "set-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-last-o1": {
+   "name": "set-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-last-o1-ro": {
+   "name": "set-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-authz": {
+   "name": "set-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "set-authz-ro": {
+   "name": "set-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "set-authz-o1": {
+   "name": "set-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "set-authz-o1-ro": {
+   "name": "set-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "flat-first": {
+   "name": "flat-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-first-ro": {
+   "name": "flat-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-first-o1": {
+   "name": "flat-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-first-o1-ro": {
+   "name": "flat-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-last": {
+   "name": "flat-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-last-ro": {
+   "name": "flat-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-last-o1": {
+   "name": "flat-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-last-o1-ro": {
+   "name": "flat-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-authz": {
+   "name": "flat-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "flat-authz-ro": {
+   "name": "flat-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "flat-authz-o1": {
+   "name": "flat-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "flat-authz-o1-ro": {
+   "name": "flat-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "log-max-1s-32k": {
+   "name": "log-max-1s-32k",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "reporting": "min_delay_seconds: 1, max_delay_seconds: 1"
+  },
+  "log-max-1s-4m": {
+   "name": "log-max-1s-4m",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "reporting": "min_delay_seconds: 1, max_delay_seconds: 1, upload_size_limit_bytes: 4194304"
+  },
+  "log-event": {
+   "name": "log-event",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "reporting": "min_delay_seconds: 1, max_delay_seconds: 1, upload_size_limit_bytes: 1048576, buffer_type: event, buffer_size_limit_events: 1000000"
+  },
+  "log-immediate": {
+   "name": "log-immediate",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "reporting": "trigger: immediate, min_delay_seconds: 1, max_delay_seconds: 1, upload_size_limit_bytes: 1048576"
+  },
+  "gogc-400": {
+   "name": "gogc-400",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "environment": [
+    "GOGC=400"
+   ]
+  },
+  "gogc-off": {
+   "name": "gogc-off",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "environment": [
+    "GOGC=off",
+    "GOMEMLIMIT=3GiB"
+   ]
+  },
+  "memlimit": {
+   "name": "memlimit",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "environment": [
+    "GOMEMLIMIT=3600MiB"
+   ]
+  }
+ },
+ "entries-1m": {
+  "list-first": {
+   "name": "list-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-first-ro": {
+   "name": "list-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-first-o1": {
+   "name": "list-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-first-o1-ro": {
+   "name": "list-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-first-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-last": {
+   "name": "list-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-last-ro": {
+   "name": "list-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-last-o1": {
+   "name": "list-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "list-last-o1-ro": {
+   "name": "list-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-last-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "list-authz": {
+   "name": "list-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "list-authz-ro": {
+   "name": "list-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "list-authz-o1": {
+   "name": "list-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "list-authz-o1-ro": {
+   "name": "list-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-list-authz-o1",
+    "data-list"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "set-first": {
+   "name": "set-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-first-ro": {
+   "name": "set-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-first-o1": {
+   "name": "set-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-first-o1-ro": {
+   "name": "set-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-first-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-last": {
+   "name": "set-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-last-ro": {
+   "name": "set-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-last-o1": {
+   "name": "set-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "set-last-o1-ro": {
+   "name": "set-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "set-authz": {
+   "name": "set-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "set-authz-ro": {
+   "name": "set-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "set-authz-o1": {
+   "name": "set-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "set-authz-o1-ro": {
+   "name": "set-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-authz-o1",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "flat-first": {
+   "name": "flat-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-first-ro": {
+   "name": "flat-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-first-o1": {
+   "name": "flat-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-first-o1-ro": {
+   "name": "flat-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-first-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-last": {
+   "name": "flat-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-last-ro": {
+   "name": "flat-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-last-o1": {
+   "name": "flat-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "flat-last-o1-ro": {
+   "name": "flat-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-last-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  },
+  "flat-authz": {
+   "name": "flat-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "flat-authz-ro": {
+   "name": "flat-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  },
+  "flat-authz-o1": {
+   "name": "flat-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true
+  },
+  "flat-authz-o1-ro": {
+   "name": "flat-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-flat-authz-o1",
+    "data-flat"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "authorize": true,
+   "read_optimized": true
+  }
+ },
+ "locks-10k": {
+  "single-first": {
+   "name": "single-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-first"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "single-first-ro": {
+   "name": "single-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-first"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "single-first-o1": {
+   "name": "single-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-first-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "single-first-o1-ro": {
+   "name": "single-first-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-first-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "single-last": {
+   "name": "single-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "single-last-ro": {
+   "name": "single-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "single-last-o1": {
+   "name": "single-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-last-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "single-last-o1-ro": {
+   "name": "single-last-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-last-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "single-authz": {
+   "name": "single-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-authz"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true
+  },
+  "single-authz-ro": {
+   "name": "single-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-authz"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true,
+   "read_optimized": true
+  },
+  "single-authz-o1": {
+   "name": "single-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-authz-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true
+  },
+  "single-authz-o1-ro": {
+   "name": "single-authz-o1-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-authz-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true,
+   "read_optimized": true
+  },
+  "router-first": {
+   "name": "router-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-router-first"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "router-first-ro": {
+   "name": "router-first-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-router-first"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "router-last": {
+   "name": "router-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-router-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "router-last-ro": {
+   "name": "router-last-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-router-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true
+  },
+  "router-authz": {
+   "name": "router-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-router-authz"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true
+  },
+  "router-authz-ro": {
+   "name": "router-authz-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-router-authz"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true,
+   "read_optimized": true
+  }
+ },
+ "change-one": {
+  "whole": {
+   "name": "whole",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "parts": {
+   "name": "parts",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "part-00",
+    "part-01",
+    "part-02",
+    "part-03",
+    "part-04",
+    "part-05",
+    "part-06",
+    "part-07",
+    "part-08",
+    "part-09",
+    "part-10",
+    "part-11",
+    "part-12",
+    "part-13",
+    "part-14",
+    "part-15"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  }
+ },
+ "change-all": {
+  "whole": {
+   "name": "whole",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "parts": {
+   "name": "parts",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "part-00",
+    "part-01",
+    "part-02",
+    "part-03",
+    "part-04",
+    "part-05",
+    "part-06",
+    "part-07",
+    "part-08",
+    "part-09",
+    "part-10",
+    "part-11",
+    "part-12",
+    "part-13",
+    "part-14",
+    "part-15"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  }
+ },
+ "memory": {
+  "memory": {
+   "name": "memory",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy",
+    "members",
+    "version-1",
+    "version-2",
+    "version-3"
+   ],
+   "path": "/v1/data/locks/{lock}/allow"
+  },
+  "memory-ro": {
+   "name": "memory-ro",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy",
+    "members",
+    "version-1",
+    "version-2",
+    "version-3"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "read_optimized": true
+  }
+ },
+ "rules": {
+  "rules-first": {
+   "name": "rules-first",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-first"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "rules-first-o1": {
+   "name": "rules-first-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-first-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "rules-last": {
+   "name": "rules-last",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "rules-last-o1": {
+   "name": "rules-last-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-last-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true
+  },
+  "rules-authz": {
+   "name": "rules-authz",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-authz"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true
+  },
+  "rules-authz-o1": {
+   "name": "rules-authz-o1",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-authz-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "authorize": true
+  }
+ }
+}
