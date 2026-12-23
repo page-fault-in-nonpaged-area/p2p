@@ -1013,7 +1013,7 @@ OWN="$S/p2p-own/dev/root"
 s3 --output "$Q/own.good" "$OWN"
 jq -cj '.signatures[0].sig |= "AAAA" + .[4:]' "$Q/own.good" > "$Q/own.bad"
 s3 --request PUT --data-binary "@$Q/own.bad" "$OWN"
-health not_ready "$M" "The signature in the storage is wrong. Check check_keys in the config file, or run p2p-m put-back on the host."
+health not_ready "$M" "The signature in the storage is wrong. Check own_part and check_keys in the config file, or run p2p-m put-back on the host."
 health healthy "$N1"
 put_back
 ```

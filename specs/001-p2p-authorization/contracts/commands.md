@@ -408,7 +408,7 @@ The steps 4 to 6 are the first run of `compare_state`. The program does not begi
 | Both are there and differ, or only one (1) is there | `not_ready` | `The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back on the host.` |
 | The own part is right, but the root of the bundle is missing, or is not the one that the field `bundle` of the own part names | `not_ready` | The same text as for a difference. `take-over` repairs it |
 | p2p-m cannot write to its data folder | `not_ready` | `p2p-m cannot write to its data folder.` |
-| The signature of the own part in the storage is wrong | `not_ready` | `The signature in the storage is wrong. Check check_keys in the config file, or run p2p-m put-back on the host.` |
+| The signature of the own part in the storage is wrong | `not_ready` | `The signature in the storage is wrong. Check own_part and check_keys in the config file, or run p2p-m put-back on the host.` |
 | The own part in the storage, the copy, or `pending` has a higher `format` than this release knows | `not_ready` | `The stored state comes from a newer release. Update p2p-m.` No command helps |
 | A version does not load, but this save does not add it | `degraded` | `p2p-m cannot load one (1) policy.` p2p-m accepts changes |
 | Nobody called an operation for the scheduler for sixty (60) seconds (section 1.8) | `degraded` | `The scheduler no longer calls p2p-m.` p2p-m accepts changes |
@@ -550,7 +550,7 @@ It reads every file of the side that it keeps, and checks its SHA-256 and its si
 - If a person has checked the bucket, and the root of another installation is there by mistake or by an attack, the person deletes this one object by hand, and runs the command again. No option does this. The person does the same with a root in the storage that is longer than 1 MiB, because no command can replace it (`storage-format.md`, section 8.8).
 - "Refuses" is code 4. The text names the side and the state, such as `p2p-m: The own part in the storage is damaged. 3 files are missing or wrong. Run p2p-m put-back, or restore a backup.`
 - The end of this text names what can help, in this order:
-  1. `check check_keys in the config file`, if one of the two sides has a wrong signature
+  1. `check own_part and check_keys in the config file`, if the own part has a wrong signature. Else `check check_keys in the config file`, if the copy has one
   2. the first one of these that fits:
      - `run p2p-m put-back` or `run p2p-m take-over`, if this other command can use its side
      - `run p2p-m master-key`, if it can complete the change in `pending`, such as after an `init` that did not finish
@@ -558,7 +558,7 @@ It reads every file of the side that it keeps, and checks its SHA-256 and its si
      - `move the data folder away and run p2p-m init`, if only an empty copy is there
   3. `restore a backup`, always
 
-  Example: `p2p-m: The own part in the storage has a wrong signature. Check check_keys in the config file, run p2p-m put-back, or restore a backup.`
+  Example: `p2p-m: The own part in the storage has a wrong signature. Check own_part and check_keys in the config file, run p2p-m put-back, or restore a backup.`
 
 #### What the new state is
 
@@ -645,7 +645,7 @@ p2p-m put its copy into the storage. Start p2p-m serve now.
 - If p2p-m knows no number except the kept one, because the other side, the bundle in the storage, and `pending` have none and `--highest-on-nodes` is `0-0`, `Lost` has these two (2) lines: `unknown. p2p-m knows no other number. After a backup, every later change is lost.` and `After a backup, the master key of that time works again. Run p2p-m master-key before p2p-m serve.` Reason: nobody can check the word `nothing` then.
 - If `pending` holds a change, one more line comes after the two sides: `Not finished:              1766390400-4711, a change that nobody got an answer for`. If the number cannot be read, because `pending` is damaged, the line has the word `damaged` in its place.
 - If both sides have the same number, but not the same content, the next line is `The two sides have the same number, but not the same content.`
-- If the side that goes away has a wrong signature, the next line is `The side with the wrong signature can hold newer changes, which are then lost. Check check_keys in the config file first.`
+- If the side that goes away has a wrong signature, the next line is `The side with the wrong signature can be newer, or belong to another installation. Its changes are then lost. Check own_part, data_folder, and check_keys in the config file first.`
 
 Exit codes of both: 0, 1, 2, 4, 5, 6. After 6, the text says what to do (section 3.2). `p2p-m serve` can complete the command, because `pending` holds its new roots. If its health check says that the two sides differ, run the same command again.
 
