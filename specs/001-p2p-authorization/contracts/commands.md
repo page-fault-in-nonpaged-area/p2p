@@ -708,8 +708,8 @@ p2p-d [--config <path>]
 
 - SIGTERM or SIGINT, also during the start: it does these steps, and ends with 0. A second signal ends it with 1.
   1. It takes no new connection at both ports, and breaks off a `pull_bundle` and a `send_records` that run.
-  2. It finishes the decisions, the dump, and the load that run. The ports have a maximum of 6 seconds for this. A request that still runs then ends without an answer, and the exit code is 1. The public port refuses a TLS handshake that begins after the signal.
-  3. It calls `send_records` once more itself. This last call also sends the records of the call that step 1 broke off (`records.md`, section 2.5). It works until the buffer is empty, for a maximum of 3 seconds. What is left then is lost, and does not change the exit code.
+  2. It finishes the decisions, the dump, and the load that run. The ports have a maximum of 6 seconds for this. A request that still runs then can end without an answer, and the exit code is 1. The public port refuses a TLS handshake that begins after the signal. At both ports, a request whose header is not complete has a maximum of 5 seconds from the signal for the rest of it.
+  3. It calls `send_records` once more itself. This last call also sends the records of the call that step 1 broke off (`records.md`, section 2.5). It works until the buffer is empty, for a maximum of 3 seconds. A request that still runs and ends in this time still gets its answer. What is left then is lost, and does not change the exit code.
 - Both limits together are less than the 10 seconds that Docker waits. They are no settings (`config.md`, section 10).
 - A load balancer can still send a question in the first moments. The guard then tries one (1) new connection (FR-026). In Kubernetes, a `preStop` hook with `sleep` and 5 seconds prevents this.
 - If a port stops working by itself, the whole program ends with 1. The last line of the log names this port. A panic in one (1) request does not end the program (`records.md`, section 5).

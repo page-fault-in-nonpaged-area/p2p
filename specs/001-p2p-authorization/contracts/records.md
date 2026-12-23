@@ -562,7 +562,7 @@ A question whose answer never arrived can still have a record. An answer without
 | WARN | The storage did not do what the program needs. | `storage`, `cause`, `status` | both |
 | WARN | A file of the log of changes cannot be read or deleted. | `cause` | p2p-m |
 | WARN | The cleaning of a storage failed. | `storage`, `cause` | p2p-m |
-| WARN | Records are lost. | `lost` since the last such line, at most one line in 10 seconds | p2p-d |
+| WARN | Records are lost. | `lost` since the last such line, at most one line in 10 seconds. The last call before the end does not wait for this time | p2p-d |
 | INFO | The receiver of the records accepts them again. | `lost` or `waiting` | both |
 | INFO | A file with a secret was read again. | `setting` | both |
 | INFO | The storage has a new state. | `bundle`, `changes`, `duration_us` | p2p-m |

@@ -293,6 +293,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 - **An address or a method that this port does not have** gets a plain 404 or 405, without a body and without a state code. The service looks at this before step 1. It makes no record, and `metrics.refused` stays.
 - **Broken HTTP** gets a plain 400, and a header that is too large gets a plain 431.
 - **p2p-d ignores a query.** A body on an operation without one gets the usual answer, and then the service closes the connection.
+- **If the header is not complete in time**, the answer is a plain 408 without a state code. If no byte of it arrived either, the service closes the connection without an answer (`config.md`, section 10).
 - **If no byte of the body arrives in time**, the answer is a plain 408 without a state code, because the HTTP library has no request to name. `config.md`, section 10, has the times.
 - **A request with both `Content-Length` and `Transfer-Encoding: chunked`** gets its answer, and then the service closes the connection. RFC 9112 asks for this.
 - **A request that names `Transfer-Encoding`, but has no body that is chunked or has a `Content-Length` above 0,** gets a plain 400, and then the service closes the connection.
