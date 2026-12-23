@@ -1063,6 +1063,7 @@ Rule: The team that runs p2p can change every number that this section calls a d
     - one (1) policy whose callers are services
 - **FR-026**: Time limit, retry, and failure of a check
   - A check MUST finish within two hundred (200) ms by default. This includes a maximum of one (1) retry.
+    - One (1) exception: The package cannot interrupt the reading of one (1) very large value. The check then returns later, and the block stays closed.
   - If the node does not have the version, the retry MUST use a new connection.
     - Reason: A new connection can lead to another node.
   - The package MUST NOT have a setting that opens the block after a failure.
