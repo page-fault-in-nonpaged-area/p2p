@@ -745,7 +745,7 @@ Reason for the second row: a PUT with a timeout can still arrive later. If the o
 | Refused | Deletes `pending`, syncs the folder, and then deletes the `.open` file. The answer is 503 `not_ready`. Nothing changed | `pending` stays. The answer is 504 `outcome_unknown` |
 | Unclear | `pending` stays. The answer is 504 `outcome_unknown` | `pending` stays. The answer is 504 `outcome_unknown` |
 
-**After a save that changed nothing, a comparison is due at once** (section 8.5). p2p-m refuses every request until it ends. If both sides are the same, p2p-m works again. If the storage was the reason, the text M21 (`records.md`, section 7.3) stays until a save succeeds. Reason: a comparison only reads, so it cannot see that the storage refuses to write.
+**After a save that changed nothing, a comparison is due at once** (section 8.5). Every request that arrives before its end waits for it, as section 8.5 says for a silent scheduler. A change that already waits for its turn gets `not_ready` at once. If both sides are the same, p2p-m works again. If the storage was the reason, the text M21 (`records.md`, section 7.3) stays until a save succeeds. Reason: a comparison only reads, so it cannot see that the storage refuses to write.
 
 **If a save that changed nothing cannot take its `pending` back**, because it cannot delete it or put the old one back, this is the case "unclear". The `.open` file then stays, and the error is always `ErrOutcomeUnknown`.
 

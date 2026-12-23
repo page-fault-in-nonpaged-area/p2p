@@ -707,7 +707,7 @@ In each program, one place in the code holds all of this. It knows every line an
 |---|---|---|---|
 | M1 | `p2p-m is starting, and compares its state with the storage.` | From the start to the end of the first comparison. | with the comparison |
 | M2 | `There is no installation yet. Run p2p-m init on the host.` | p2p-m and both places in the storage are empty. | after `init` |
-| M3 | `p2p-m cannot reach the storage.` | The last comparison or save got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket. | The next comparison finds the same state. |
+| M3 | `p2p-m cannot reach the storage.` | The last comparison, or a save whose end is not known, got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket. After a save that surely changed nothing, M21 stands here alone. | The next comparison finds the same state. |
 | M4 | `The storage refuses the key of p2p-m.` | It got 401 or 403, or the host could not get its own access to the storage. Or p2p-m had no usable key for one of the two places since its start. It then sends no request to this place, and M13 or M14 applies too. | same |
 | M5 | `p2p-m completes an unfinished change.` | `pending` is there, and nobody else changed the storage. | The change is complete. |
 | M6 | `The signature in the storage is wrong. Check own_part and check_keys in the config file, or run p2p-m put-back on the host.` | No check key fits the root of the own part. The usual reason after a change of the settings: `own_part` names the place of another installation, and each installation has its own signing key. If the copy on the host has the same signature, `put-back` refuses it, too. The old key is then missing in `check_keys`. | after the command, or with the right `check_keys` |
@@ -731,7 +731,7 @@ In each program, one place in the code holds all of this. It knows every line an
 | M18 | `p2p-m cannot use the file with the token for its log of changes.` | as D26 | as D26 |
 | M19 | `p2p-m cannot load one (1) policy.` or `p2p-m cannot load <n> policies.` | A version in the bundle has no program in p2p-m, as in D15. p2p-m stops no change because of it (`storage-format.md`, section 8.1). Example: a version from another release, after `take-over`. p2p-m tries it again at its start and with each save. | All versions load, or the version is deleted. |
 | M20 | `The scheduler no longer calls p2p-m.` | For sixty (60) seconds, nobody called an operation of the local port (FR-065). The time begins when p2p-m opens this port. `GET /health` does not count. | with the next call |
-| M21 | `The storage did not save the last change of p2p-m.` | The last save changed nothing, because the storage refused a file or the root of the own part, or did not answer. Example: a key that can read, but not write. p2p-m tries to save each further change. | A save succeeds. |
+| M21 | `The storage did not save the last change of p2p-m.` | The last save changed nothing, because the storage refused a file or the root of the own part, or did not answer. The files that p2p-m uploads before the save of a large change count too. Example: a key that can read, but not write. p2p-m tries to save each further change. | A save succeeds. |
 | M22 | `A save or a comparison has lasted more than thirty (30) seconds.` | The storage is slow, or a request hangs. Changes wait for their answer. | It ends. |
 
 At most one of M1 to M7a applies. The first one that fits counts, but M7a comes before M5, M6, and M7.

@@ -788,7 +788,7 @@ A node keeps the ID next to its saved bundle, and refuses the bundle of another 
 | no installation | `p2p-m init` | works |
 | works | `pending` is written | saving. Other requests get answers from the old state |
 | saving | both roots are saved, and `pending` is deleted | works |
-| saving | the save changed nothing, for example because the storage refused a file or the first root | not ready, until the comparison that is due at once (storage 8.4). The requests of this save get `not_ready` |
+| saving | the save changed nothing, for example because the storage refused a file or the first root | the same, after the comparison that is due at once (storage 8.4). New requests wait for it. The requests of this save get `not_ready` |
 | saving | any other failure before both roots are saved | unfinished. The requests get `outcome_unknown` |
 | saving | both roots are saved, but p2p-m cannot finish on its own disk | unfinished. The requests get a success |
 | works | p2p-m cannot write to its data folder | not ready. `compare_state` tries again after each `compare_interval`, and sooner if `pending` is there (records 7.3). `clean_storage` also tries after it cleaned the disk (storage 8.7) |
