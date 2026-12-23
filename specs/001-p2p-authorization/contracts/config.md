@@ -82,7 +82,7 @@ The kinds of values:
 | `limits.decision_time` | duration | `100ms` | `1ms` to `10s` | S, A | Running time of one decision (FR-011) |
 | `limits.decision_steps` | whole number | `100000` | 1,000 to 100,000,000 | S, A | Starlark steps of one decision (FR-011) |
 | `limits.decision_memory` | size | `4MiB` | `1MiB` to `1GiB` | S, A | Memory that one decision builds up (FR-011) |
-| `limits.question_size` | size | `64KiB` | `1KiB` to `16MiB` | S, A | The body of a question (FR-008). A larger one gets the state `0001-400-00` |
+| `limits.question_size` | size | `64KiB` | `1KiB` to `16MiB` | S, A | The body of a question (FR-008). A larger one gets the state `0001-400-00`. The facts of a question count in `limits.decision_memory` too (`policy-file.md`, section 7), so much larger questions can need a higher value there |
 | `limits.wait_when_busy` | duration | `50ms` | `1ms` to `1s` | S, A | How long a question waits for a free place before the node refuses it (FR-012) |
 | `limits.decisions_at_once` | whole number | 4 x P | 1 to 100,000 | S, A | Decisions at the same time, in total (FR-012) |
 | `limits.decisions_at_once_per_lock` | whole number | P | 1 to 100,000 | S, A | The same for any one lock (FR-012) |

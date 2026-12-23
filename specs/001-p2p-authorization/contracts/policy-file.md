@@ -39,6 +39,11 @@ Rules for the text of the file:
 
 - It is UTF-8 without a byte order mark. Reason: a dump carries the file as JSON text, and every byte must survive (FR-035).
 - It has no zero byte (NUL). Reason: the parser of starlark-go ends the file there, so a person would read code that never runs.
+- It has no other character that can hide code from a person. Reason: every app can use a shared policy, and reads its file first.
+  - These are: every control character except the tab and the line end, a carriage return without a line feed directly after it, `U+2028`, `U+2029`, `U+202A` to `U+202E`, and `U+2066` to `U+2069`.
+  - Example: a terminal writes over the text in front of a lone carriage return, but the parser ends a line there and runs what follows.
+  - A text in the code can have each of them as an escape, for example `"\r"` or `"\u202e"`.
+  - p2p allows letters that look like others, because authors write in many languages.
 - It has 1 to 262,144 bytes (256 KiB) **(chosen)**. The space of the owner limits it too (FR-030).
 - It has a maximum of 100,000 parts **(chosen)**. A part is one (1) node that `syntax.Walk` of starlark-go visits. A name inside of nested functions counts one (1) part more for each function around it after the first. Reason: starlark-go keeps such a name for each of these functions.
 - The parser of starlark-go limits how deep brackets and blocks are nested. It counts several levels for each bracket. About 75 brackets or 988 blocks inside each other are possible.
@@ -378,7 +383,7 @@ p2p-m, p2p-d, and the command `p2p check` use the same code for this. It is the 
 
 These stages give only the texts about the policy. The texts about the contract come after them, also if a stage found a problem. A load has another order (`data-model.md`, sections 11 and 16). Together they are a maximum of one hundred (100) (`data-model.md`, sections 9 and 11).
 
-1. **Bytes:** not empty, size, UTF-8, no zero byte, no byte order mark.
+1. **Bytes:** not empty, size, UTF-8, no zero byte, no byte order mark, no character that hides code.
 2. **Parsing.** Only the parser of starlark-go.
 3. **Number of parts.**
 4. **Rules on the syntax tree:** `load`, names, attributes, `FACTS`, `DATA`, `evaluate`, and the names in the contract. If the contract has a mistake of its own, p2p leaves out the comparison with it.
@@ -404,6 +409,7 @@ These stages give only the texts about the policy. The texts about the contract 
 | `The file is not valid UTF-8.` | | of the first wrong byte |
 | `The file has a zero byte.` | | of the first zero byte |
 | `The file begins with a byte order mark.` | | 1 |
+| `The file has the character U+000D, which can hide code from a reader.` | one of the characters of section 1. The text names the first one with its number. | of this character |
 | `The file ends too early.` | the parser stops on a line after the last line that has text | of the parser |
 | `The code is not valid Starlark: <text>.` | every other mistake from the parser or the resolver of starlark-go. `<text>` is theirs and can change with an upgrade. p2p cuts it after 1,000 bytes. | theirs |
 | `The code has more than 100,000 parts.` | | 1 |
