@@ -555,6 +555,7 @@ A question whose answer never arrived can still have a record. An answer without
 | ERROR | A port stopped by itself. | `address`. This is the last line. | both |
 | WARN | A problem began. | `problem` | both |
 | ERROR | A problem began. | `problem`, if the status is now `not_ready` | both |
+| INFO | A problem began. | `problem`, for M1 (section 7.3). Reason: it comes at every normal start | p2p-m |
 | INFO | A problem ended. | `problem` | both |
 | INFO | The node uses a new bundle. | `bundle`, `bytes`, `duration_us` | p2p-d |
 | WARN | A policy does not load. | `lock`, `version`, and `line`. `line` is the number in the first text of `snapshot.Refused.Problems` that begins with `Line `. Without such a text, it is left out | both |
