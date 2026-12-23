@@ -637,13 +637,13 @@ Waits for: `service-d`, `service-m`
 
 Waits for: `service-d`
 
-- [ ] T048 [P] Write the comparison with OPA in `p2p/proof/speed/`: the same questions, the same data, TLS and records on both sides, pairs of runs in changing order, and the range of the result.
+- [ ] T048 [P] Write the comparison with OPA in `p2p/proof/cmd/`, with the setups and the policies of both systems beside it: the same questions, the same data, TLS and records on both sides, pairs of runs in changing order, and the range of the result.
   - Lane: speed
   - After: T025
-  - Files: `p2p/proof/speed/`, `p2p/proof/opa/`
+  - Files: `p2p/proof/cmd/`, `p2p/proof/opa/`, `p2p/proof/policies/`, `p2p/proof/question/`, `p2p/proof/tally/`, `p2p/proof/run.sh`
   - Covers: SC-001, SC-011
   - Read: `research.md` 14; `spec.md` Checks for SC-001
-  - Proof: `go -C p2p/proof vet ./...`; `go -C p2p/proof test -count=1 ./speed/...`
+  - Proof: `go -C p2p/proof vet ./...`; `go -C p2p/proof test -count=1 ./cmd/...`
 - [ ] T049 Run the complete comparison alone on the test machine, and write the result into `p2p/proof/RESULTS.md`.
   - Lane: speed
   - After: T048
