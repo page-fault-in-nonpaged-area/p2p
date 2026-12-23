@@ -691,7 +691,7 @@ Waits for: `together`
 
 Waits for: `service-m`, `image-d`
 
-- [X] T053 [P] Write the guides that the specification asks for: `p2p-m/docs/teams.md` for teams, `p2p-m/docs/operate.md` for the person who runs p2p, and `p2p-d/docs/policies.md` for authors of policies. A second person follows them with real programs, and uses nothing else.
+- [X] T053 [P] Write the guides that the specification asks for: `p2p-m/docs/teams.md` for teams, `p2p-m/docs/operate.md` and `p2p-d/docs/operate.md` for the person who runs p2p, and `p2p-d/docs/policies.md` for authors of policies. A second person follows them with real programs, and uses nothing else.
   - Lane: guides
   - After: T024, T046
   - Files: `p2p-m/docs/`, `p2p-d/docs/`, `p2p-m/README.md`, `p2p-d/README.md`
