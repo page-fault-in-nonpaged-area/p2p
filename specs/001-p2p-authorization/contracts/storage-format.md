@@ -747,6 +747,8 @@ Reason for the second row: a PUT with a timeout can still arrive later. If the o
 
 **After a save that changed nothing, a comparison is due at once** (section 8.5). Every request that arrives before its end waits for it, as section 8.5 says for a silent scheduler. A change that already waits for its turn gets `not_ready` at once. If both sides are the same, p2p-m works again. If the storage was the reason, the text M21 (`records.md`, section 7.3) stays until a save succeeds. Reason: a comparison only reads, so it cannot see that the storage refuses to write.
 
+**Nobody has to make a change for this.** While M21 is there, `compare_state` saves the state again under the next number, without a change, as in section 8.9. It does this after each comparison that found both sides the same, but not after the one that is due at once behind a failed save. So the health check is right again as soon as p2p-m reaches the storage after an outage. If the storage still refuses to write, the next try comes after the next `compare_interval`.
+
 **If a save that changed nothing cannot take its `pending` back**, because it cannot delete it or put the old one back, this is the case "unclear". The `.open` file then stays, and the error is always `ErrOutcomeUnknown`.
 
 The code of p2p-m has these errors for all other ends (`installation.Host`). The first row that fits counts:

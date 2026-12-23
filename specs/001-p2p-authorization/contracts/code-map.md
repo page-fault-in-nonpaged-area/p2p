@@ -14,6 +14,7 @@ This page says where each part of p2p is, and which contract it follows. `lib/` 
 | `internal/common/state` | The form of a state code and of a result. The code checker gives this file | spec.md FR-059 |
 | `internal/common/strictjson` | JSON without unknown, repeated, or wrongly written names, and the canonical form | storage-format.md 1 |
 | `internal/common/timing` | Durations in answers and records, waiting times with a random part | storage-format.md 9.1 |
+| `internal/common/watched` | A file on the host that a program looks at again: what it holds, and whether it changed | config.md 7 |
 | `internal/common/yamlfile` | Settings from YAML, with a text and a line for each mistake | config.md 2 and 9 |
 | `internal/p2p-d/adapters/infra/goruntime` | The memory limit of the Go runtime | config.md 10 |
 | `internal/p2p-d/adapters/repos/v1/console` | What the command `p2p` prints and reads | commands.md 1.3 |
@@ -46,11 +47,14 @@ This page says where each part of p2p is, and which contract it follows. `lib/` 
 | `internal/p2p-d/domain/v1/refusal` | The reason why an operation refuses something | p2p-d.openapi.yml |
 | `internal/p2p-d/domain/v1/snapshot` | The loaded bundle that answers questions, and how it comes from files | storage-format.md 9.1 and 9.2 |
 | `internal/p2p-d/internalconfig` | `p2p-d.yml` with every default and limit | config.md |
+| `internal/p2p-d/internalconfig/forms` | The form of durations, sizes, counts, paths, and names in both settings files | config.md 9 |
+| `internal/p2p-d/internalconfig/regularfile` | Reads a file of the host up to its limit, and never waits for a file that is not a regular one | config.md 7 |
 | `internal/p2p-d/ports/v1/cli` | The commands of `p2p`, and the option of `p2p-d` | commands.md 1, 2, 4 |
 | `internal/p2p-d/ports/v1/cli/*` | One folder for each command | commands.md 2 |
 | `internal/p2p-d/ports/v1/http` | The public and the local server, their limits, and how an answer is written | credentials.md 8 and 9, config.md 10 |
 | `internal/p2p-d/ports/v1/http/*` | One folder for each address | p2p-d.openapi.yml, commands.md 1.8 |
 | `internal/p2p-d/service` | Puts everything together, starts it, and stops it | commands.md 4 |
+| `internal/p2p-d/testutil/regularfiles` | The same reader of files, for tests of other packages | config.md 7 |
 | `pkg/*` | Opens one package of the node for p2p-m | plan.md |
 
 `pkg/guard` is a module of its own, the Go package for apps ([guard.md](./guard.md)), with `pkg/guard/guardtest`, the stand-in for their tests.
