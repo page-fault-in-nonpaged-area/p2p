@@ -274,7 +274,7 @@ Rules for every repository that reads such a file:
 `check_keys` is in the config files, and a service reads them only at its start. The steps 1, 3, and 4 therefore need restarts, one (1) service after the other.
 1. Add the new check key as the second one on every node and on p2p-m. Restart them.
 2. Note `bundle` in the health check of p2p-m. Then replace the content of `signing_key_file`. p2p-m saves both parts with the new key under the next number, also without a change. Wait for two (2) times `compare_interval`, and for at least two (2) minutes. If the health check of p2p-m then shows no problem with the storage, the signing key, or the scheduler, and `bundle` is higher than before, note this number. Reason for the two (2) minutes: the health check shows a dead scheduler only after sixty (60) seconds.
-3. When a node shows this number or a higher one, and has no problem with saving its bundle, remove the old check key from it, and restart it.
+3. When a node has shown this number or a higher one for at least one (1) minute, and has no problem with its bundle, remove the old check key from it, and restart it. Reason for the minute: a node uses a new bundle shortly before it saves it. If the save takes longer than thirty (30) seconds, the health check says so.
 4. Remove the old check key from p2p-m, and restart it.
 5. Make a new backup.
 
