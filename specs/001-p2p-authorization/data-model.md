@@ -605,7 +605,7 @@ A bundle holds nothing that works as a credential (FR-019).
 | `The question has a field two (2) times.`, `The document has a field two (2) times.` | at any depth, also inside of a fact or an entry | the same |
 | `The <name> is missing.` | Example: `The caller is missing.` An empty `caller` gets this text too | the same |
 | `The <name> has a wrong form.` | a wrong type, null, a wrong ID, or a number outside of its limits. Example: `The version has a wrong form.` | the same |
-| `The facts have a wrong form.` | `facts` is not an object, or `policy.ValuesFit` gives `false` | `0001-400-00` |
+| `The facts have a wrong form.` | `facts` is not an object, the name of a fact is empty, or `policy.ValuesFit` gives `false` for another reason | `0001-400-00` |
 | `The question has a wrong form.`, `The document has a wrong form.` | the JSON is not an object | `0001-400-00`, `0003-400-00` |
 | `The question is larger than 64 KiB.`, `The document is larger than 4 GiB.` | the number for a question comes from `limits.question_size` | the same |
 | `The body did not arrive in time.` | only a question of which at least one (1) byte of the body arrived (`credentials.md`, section 9). A load has no time limit (`config.md`, section 10) | `0001-400-00` |
@@ -1016,7 +1016,7 @@ No other document has these. All of them are choices of this document and need t
 
 ## 28. Rules that hold for every stored state
 
-A test checks them after every change of its random sequences. A wrong one is a mistake in p2p.
+A test checks them after every change of its random sequences. A wrong one is a mistake in p2p. When p2p-m loads a state, it also checks the rules 2, 3, and 5 to 9, as far as the shards show them. A state that breaks one is a damaged file.
 
 1. Every reference names a file that is there, with this digest and this size.
 2. `Lock.highest_version` is at least every number in `Lock.versions`, and lower than `Lock.next_version`.

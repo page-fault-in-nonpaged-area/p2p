@@ -124,7 +124,7 @@ In Go, only `internal/common/strictjson` does this, with `github.com/go-json-exp
 
 - A list of things with an ID is sorted by this ID, bytewise. Each ID is there one (1) time. Versions are sorted by number.
 - An object is used as a map only where people choose the names: data sets and metadata.
-- A time is UTC with whole seconds: `2026-12-22T09:00:00Z`. The only exception is the mark of a removed key, which holds whole seconds since 1970.
+- A time is UTC with whole seconds: `2026-12-22T09:00:00Z`. Whoever puts a time into the state cuts it. The only exception is the mark of a removed key, which holds whole seconds since 1970.
 - A field that a table here calls optional is left out if it does not apply. It is never `null` and never empty. Every other field is always there, also if it is `[]`, `{}`, `0`, or `false`.
 
 ### 2.3 Reading
@@ -132,6 +132,7 @@ In Go, only `internal/common/strictjson` does this, with `github.com/go-json-exp
 - A reader first checks the size, then the SHA-256, and only then reads the JSON. It stops a download that is longer than the size in the reference.
 - A root has a maximum of 1 MiB (1,048,576 bytes). A reader refuses a longer one.
 - A reader refuses unknown fields, repeated fields, and wrong types. A new field therefore needs a new format (section 11).
+- A reader does not check the limits for requests: the length of a name and of a description, and the number of metadata pairs. Reason: a later release can then change them without a new format.
 - A reader does **not** check whether the JSON is canonical, or where a data set is cut. It checks the order and the counts (section 9.2). Reason: a later release can then cut in another way without a new format.
 
 ## 3. Root
@@ -942,7 +943,7 @@ An association with an app that is not in the bundle is no mistake. Nobody can p
 ### 9.3 Saving
 
 1. If the file `installation` is missing, write it.
-2. Delete the files in `bundle/parts/` that neither the saved `bundle/root` nor the new root names. If there is no readable `bundle/root`, only the new root counts. Then write the new files into `bundle/parts/`. Reason: a save that failed left such files, and they can keep the disk full.
+2. Delete the files in `bundle/parts/` that neither the saved `bundle/root` nor the new root names. If `bundle/root` or one of its shards is missing or damaged, only the new root counts. If reading fails for another reason, such as a disk error, stop here and delete nothing. Then write the new files into `bundle/parts/`. Reason: a save that failed left such files, and they can keep the disk full.
 3. Replace `bundle/root`. The old root and its files stay complete until this moment.
 4. Delete the files in `bundle/parts/` that the new root does not name (FR-037).
 
