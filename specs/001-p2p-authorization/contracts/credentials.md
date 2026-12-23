@@ -338,7 +338,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 | `shared_policy` | The form of an ID of a shared policy. An ID that p2p-m does not know is `000f-404-0c`. |
 | `copy_data` | Exactly `true` or `false`. A missing part counts as `false`. |
 | Content type and file name of a part | p2p-m ignores both, for every part (FR-036). |
-| `file` | p2p-m keeps every byte. More than 262,144 bytes, wrong UTF-8, a zero byte, or a character that hides code is no mistake in the form. It is `check_failed`. Only the maximum of the whole body comes first. |
+| `file` | p2p-m keeps every byte. More than 262,144 bytes, wrong UTF-8, a zero byte, a character that hides code, or a mix of tabs and spaces at the beginning of the lines is no mistake in the form. It is `check_failed`. Only the maximum of the whole body comes first. |
 | `contract` | JSON. `data-model.md`, section 9, says which mistakes are `bad_request` and which are `check_failed`. |
 
 Example: a form with `description`, `built_in=caller_listed/1`, and `copy_data=yes` gets `000f-400-00`.

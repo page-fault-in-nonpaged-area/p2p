@@ -272,7 +272,7 @@ One (1) Starlark file. Its name is the SHA-256 of its bytes. Equal files exist o
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `PolicyFile.bytes` | bytes | 1 to 262,144 bytes. UTF-8 without a zero byte, a byte order mark, and characters that hide code (`contracts/policy-file.md`, section 1). p2p keeps every byte | policy 1 (FR-035) |
+| `PolicyFile.bytes` | bytes | 1 to 262,144 bytes. UTF-8 without a zero byte, a byte order mark, characters that hide code, and a mix of tabs and spaces at the beginning of the lines (`contracts/policy-file.md`, section 1). p2p keeps every byte | policy 1 (FR-035) |
 | `PolicyFile.sha256` | digest | Of exactly these bytes. It is the name of the file | storage 1.1 (FR-063) |
 | `PolicyFile.nodes` | number | Computed. The number of parts, a maximum of 100,000. A part is a node of the syntax tree, and some names count more | policy 1 |
 | `PolicyFile.imports` | number | Always 0. No `load` anywhere | policy 1 and 8 (FR-009) |
