@@ -992,7 +992,7 @@ A version whose data does not fit its contract keeps all its entries in memory, 
 | in use | a newer bundle is complete in memory | the new snapshot is in use. Running questions end on the old one |
 | in use | a bundle or a load is refused | the same snapshot |
 | in use | a refused version loads at last | a new snapshot with the same number and one (1) version less in `Snapshot.refused` |
-| p2p-m only: before a save | a version that this save adds does not load | the save stops, and the old snapshot stays (storage 8.1) |
+| p2p-m only: before a save | a version that this save adds does not load | p2p-m leaves out this publication, and saves the other changes (storage 8.1) |
 | p2p-m only: before a save | an older version does not load | the version is in `Snapshot.refused`, and the save goes on |
 | in use | the storage is away, or the disk is full | the same snapshot, without a time limit (FR-051, FR-053) |
 

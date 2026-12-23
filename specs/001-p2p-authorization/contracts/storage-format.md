@@ -630,7 +630,7 @@ Steps:
 
 1. **Compare** (section 8.5). If the result is not "same", refuse every waiting request with `not_ready`. Section 8.8 has the exceptions for the host commands.
 2. Take all waiting changes in their order, and check each one (FR-045). Build the new own part and the new bundle in memory. Load what changed with the code of a node. The leader reads the bytes of these files itself, and hands them to this code.
-   - **Only a version that this save adds stops the save if it does not load.** The save then ends before step 3. Nothing has changed, and every request of this save gets `not_ready`.
+   - **A version that this save adds and that does not load is left out.** Only the request that published it gets `not_ready`. p2p-m applies the other changes again without it, and saves them in the same save. If nothing is left, the save ends before step 3, and nothing has changed. Reason: otherwise one (1) team could stop the changes of all other teams.
    - An older version that does not load stops nothing. p2p-m does the same as a node: it refuses only this version, keeps it in both parts, and shows it in its health check (M19 in `records.md`, section 7.3). Reason: otherwise one (1) bad version blocks every change after a `take-over` or a new release.
 3. Write the new files of the own part into `<data_folder>/parts/`.
 4. Upload the new files of both parts, sixty-four (64) at the same time (section 8.3). Step 3 leaves out a file that is there with the right SHA-256. Step 4 leaves out only what section 8.3 allows.
