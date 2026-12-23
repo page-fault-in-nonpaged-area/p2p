@@ -598,14 +598,14 @@ Waits for: `version-rules`, `saving`
 
 Waits for: `access-operations`, `publishing`, `data-operations`, `host-operations`, `ports-m`, `settings-m`, `saving`, `host-files`
 
-- [ ] T045 [P] [US6] Prove the whole service in `p2p-m/internal/p2p-m/service/`: the program as a process with TLS and a storage that speaks S3, all user stories over the API, the master key, a restart, a kill at any moment, and a take-over.
+- [X] T045 [P] [US6] Prove the whole service in `p2p-m/internal/p2p-m/service/`: the program as a process with TLS and a storage that speaks S3, all user stories over the API, the master key, a restart, a kill at any moment, and a take-over.
   - Lane: service-m
   - After: T033, T036, T037, T038, T039, T041, T043, T044
   - Files: `p2p-m/internal/p2p-m/service/`, `p2p-m/cmd/p2p-m/`, `p2p-m/internal/p2p-m/app/command/v1/commands.go`
   - Covers: FR-028, FR-046, FR-047, FR-048, FR-056, SC-008, SC-010
   - Read: `quickstart.md` User Stories 2, 3, 5 and 6; `contracts/commands.md` 3
   - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/service/...`; `make -C p2p-m standards`
-- [ ] T046 [P] [US6] Write the image with its scheduler in `p2p-m/deploy/`, and the make targets in `p2p-m/make/`.
+- [X] T046 [P] [US6] Write the image with its scheduler in `p2p-m/deploy/`, and the make targets in `p2p-m/make/`.
   - Lane: service-m
   - After: T045
   - Files: `p2p-m/deploy/`, `p2p-m/make/`, `p2p-m/Makefile`, `p2p-m/README.md`, `p2p-m/AGENTS.md`
@@ -671,7 +671,7 @@ Waits for: `together`
   - Files: `p2p/proof/faults/`
   - Covers: SC-002
   - Read: `spec.md` Faults for SC-002
-  - Proof: `go -C p2p/proof test -count=1 -timeout 24h -run TestLong ./faults`
+  - Proof: `go -C p2p/proof test -count=1 -timeout 24h -run 'TestCompare/Fault03' ./faults -opa <program> -long -alone`
   - Kind: long
 
 ### Lane `real-storage`
@@ -684,7 +684,7 @@ Waits for: `together`
   - Files: `p2p/proof/e2e/`, `p2p/specs/001-p2p-authorization/contracts/storage-format.md`
   - Covers: FR-049, SC-005
   - Read: `contracts/storage-format.md` 8
-  - Proof: `go -C p2p/proof test -count=1 -run TestRealStorage ./e2e`
+  - Proof: `go -C p2p/proof test -count=1 -run TestStorage ./e2e -storage <file>`
   - Kind: person
 
 ### Lane `guides`
