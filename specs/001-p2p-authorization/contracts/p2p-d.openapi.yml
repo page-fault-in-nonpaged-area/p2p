@@ -1,0 +1,1180 @@
+# Proposed API of p2p-d. Nobody has built it yet.
+# The requirements (FR-...) are in ../spec.md. The reasons are in ../decisions.md.
+# Schemas that both files have under the same name are the same, word for word, except Error, Health, and StateCode.
+openapi: 3.0.3
+info:
+  title: p2p-d, the decision service
+  version: 0.19.2
+  description: |-
+    Goal: A node of p2p-d decides whether a caller can do something.
+
+    Rule: A node does three (3) things.
+    1. It makes decisions for apps.
+    2. It reports its health.
+    3. It dumps or loads its bundle for a person who has the admin secret of this node.
+
+    Rule: A node gets its bundle in one (1) of two (2) ways. Its config file `p2p-d.yml` says which.
+    - Normally, the node looks for a newer bundle in R2 or S3 after every `poll_interval`, such as five (5) seconds.
+    - A standalone node uses no storage. A person loads its bundle with `PUT /v1/bundle`.
+
+    Rule: A node prepares everything when it takes over a bundle.
+    - It compiles every policy, and puts all data into memory in a form that is fast to read.
+    - A question then waits for no file, no storage, and no p2p-m.
+
+    Rule: Every answer has a `message` for people and a `state` for programs.
+    - `GET /v1/bundle` gives only the document, with its state code in the header `P2p-State`.
+    - `GET /health` has neither.
+servers:
+  - url: https://p2p-d.example.com
+    description: An example address.
+tags:
+  - name: Decisions
+    description: 'Goal: Ask one (1) question, and get the output of one (1) policy.'
+  - name: Health
+    description: 'Goal: See how this node is doing. This part needs no credential.'
+  - name: Bundle
+    description: 'Goal: See or replace what this node holds. This part needs the admin secret.'
+paths:
+  /v1/decisions:
+    post:
+      tags:
+        - Decisions
+      operationId: ask
+      summary: Ask for a decision
+      description: |-
+        Goal: Ask whether a caller can do something.
+
+        Who: Every app that can use the lock.
+
+        Header: `Authorization: Bearer <value>`. The value is the pass of the app.
+        - Open the protected block only if `output` is exactly `true`, and `lock` and `version` fit your question. Keep it closed after everything else, also after an error or a timeout.
+        - Your code fixes the lock, and either a number or `current` as the version. Never take them from a request or from an answer, and never ask another version after an error.
+        - An app that cannot use the lock learns nothing about its versions.
+
+        **State codes**
+        - `dev/p-p2pd-0001-200-01`: The policy gave an output. This does not mean "allowed".
+        - `dev/p-p2pd-0001-400-00`: The request has a wrong form, or it is too big.
+        - `dev/p-p2pd-0001-401-02`: The app pass is missing or wrong, or someone deleted the app.
+        - `dev/p-p2pd-0001-403-03`: The app cannot use this lock.
+        - `dev/p-p2pd-0001-404-04`: The node does not know the lock.
+        - `dev/p-p2pd-0001-404-05`: The node does not have the version.
+        - `dev/p-p2pd-0001-404-0d`: The question asks for `current`, but no version of the lock is current on this node.
+        - `dev/p-p2pd-0001-422-06`: A fact is missing, empty, or wrong, or its name looks misspelled.
+        - `dev/p-p2pd-0001-422-07`: The policy read a data set that is not filled on this node.
+        - `dev/p-p2pd-0001-422-08`: This node cannot load the policy.
+        - `dev/p-p2pd-0001-422-09`: The policy stopped with a mistake.
+        - `dev/p-p2pd-0001-422-0a`: The policy used too much time, work, or memory.
+        - `dev/p-p2pd-0001-429-0b`: Too many decisions run at the same time.
+        - `dev/p-p2pd-0001-503-0c`: The node has no usable bundle.
+      x-requirements:
+        - FR-001
+        - FR-002
+        - FR-003
+        - FR-005
+        - FR-006
+        - FR-007
+        - FR-008
+        - FR-010
+        - FR-011
+        - FR-012
+        - FR-013
+        - FR-016
+        - FR-017
+        - FR-022
+        - FR-024
+        - FR-026
+        - FR-034
+        - FR-052
+        - FR-054
+        - FR-064
+      security:
+        - app_pass: []
+      x-causes:
+        400-00: bad_request
+        401-02: app_not_proven
+        403-03: app_not_associated
+        404-04: lock_unknown
+        404-05: version_not_found
+        404-0d: version_not_found
+        422-06: fact_missing_or_wrong
+        422-07: data_set_unavailable
+        422-08: policy_not_loaded
+        422-09: policy_failed
+        422-0a: limit_reached
+        429-0b: node_overloaded
+        503-0c: node_not_ready
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Question'
+            examples:
+              billing:
+                summary: Always version 1
+                value:
+                  lock: lock_b7x4t1n8
+                  version: 1
+                  caller: '42'
+                  facts:
+                    organization: acme
+              current:
+                summary: The version that the owner made current
+                value:
+                  lock: lock_b7x4t1n8
+                  version: current
+                  caller: '42'
+                  facts:
+                    organization: acme
+      responses:
+        '200':
+          description: The policy gave an output. This does not mean "allowed".
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+              examples:
+                allowed:
+                  summary: Allowed
+                  value:
+                    output: true
+                    lock: lock_b7x4t1n8
+                    version: 1
+                    bundle: 1766390400-4711
+                    decision_id: dec_01kd2m8x5v7q
+                    message: The policy gave an output.
+                    state: dev/p-p2pd-0001-200-01
+                current:
+                  summary: Allowed, and version 2 was current
+                  value:
+                    output: true
+                    lock: lock_b7x4t1n8
+                    version: 2
+                    bundle: 1766390400-4711
+                    decision_id: dec_01kd2m8x5v7q
+                    message: The policy gave an output.
+                    state: dev/p-p2pd-0001-200-01
+                denied:
+                  summary: Denied
+                  value:
+                    output: false
+                    lock: lock_b7x4t1n8
+                    version: 1
+                    bundle: 1766390400-4711
+                    decision_id: dec_01kd2m8x5v7q
+                    message: The policy gave an output.
+                    state: dev/p-p2pd-0001-200-01
+                data:
+                  summary: Data, which never opens a block
+                  value:
+                    output:
+                      allow: true
+                    lock: lock_b7x4t1n8
+                    version: 1
+                    bundle: 1766390400-4711
+                    decision_id: dec_01kd2m8x5v7q
+                    message: The policy gave an output.
+                    state: dev/p-p2pd-0001-200-01
+                hidden:
+                  summary: Allowed, but the policy did not see a fact
+                  value:
+                    output: true
+                    lock: lock_b7x4t1n8
+                    version: 1
+                    bundle: 1766390400-4711
+                    decision_id: dec_01kd2m8x5v7q
+                    message: The policy gave an output. It did not see the fact month, because this version does not declare it.
+                    state: dev/p-p2pd-0001-200-01
+        '400':
+          description: The request has a wrong form, or it is too big.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_00:
+                  summary: The request has a wrong form, or it is too big.
+                  value:
+                    message: The caller is missing.
+                    state: dev/p-p2pd-0001-400-00
+                    decision_id: dec_01kd2m9a3c4r
+        '401':
+          description: The app pass is missing or wrong, or someone deleted the app.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_02:
+                  summary: The app pass is missing or wrong, or someone deleted the app.
+                  value:
+                    message: The app pass is not valid.
+                    state: dev/p-p2pd-0001-401-02
+                    decision_id: dec_01kd2m9a3c4r
+        '403':
+          description: The app cannot use this lock.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_03:
+                  summary: The app cannot use this lock.
+                  value:
+                    message: App app_k3v9q2m7 cannot use this lock.
+                    state: dev/p-p2pd-0001-403-03
+                    decision_id: dec_01kd2m9a3c4r
+        '404':
+          description: |-
+            - The node does not know the lock.
+            - The node does not have the version.
+            - The question asks for `current`, but no version of the lock is current on this node.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_04:
+                  summary: The node does not know the lock.
+                  value:
+                    message: This node does not know lock_b7x4t1n8.
+                    state: dev/p-p2pd-0001-404-04
+                    decision_id: dec_01kd2m9a3c4r
+                case_05:
+                  summary: The node does not have the version.
+                  value:
+                    message: This node does not have version 2.
+                    state: dev/p-p2pd-0001-404-05
+                    decision_id: dec_01kd2m9a3c4r
+                    bundle: 1766390400-4711
+                    highest_version: 1
+                case_0d:
+                  summary: The question asks for current, but no version of the lock is current on this node.
+                  value:
+                    message: No version of this lock is current on this node.
+                    state: dev/p-p2pd-0001-404-0d
+                    decision_id: dec_01kd2m9a3c4r
+                    bundle: 1766390400-4711
+                    highest_version: 1
+        '422':
+          description: |-
+            - A fact is missing, empty, or wrong, or its name looks misspelled.
+            - The policy read a data set that is not filled on this node.
+            - This node cannot load the policy.
+            - The policy stopped with a mistake.
+            - The policy used too much time, work, or memory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_06:
+                  summary: A fact is missing, empty, or wrong, or its name looks misspelled.
+                  value:
+                    message: The fact organization is missing. This version does not know the fact organisation.
+                    state: dev/p-p2pd-0001-422-06
+                    decision_id: dec_01kd2m9a3c4r
+                case_07:
+                  summary: The policy read a data set that is not filled on this node.
+                  value:
+                    message: The policy needs data that this node does not have.
+                    state: dev/p-p2pd-0001-422-07
+                    decision_id: dec_01kd2m9a3c4r
+                case_08:
+                  summary: This node cannot load the policy.
+                  value:
+                    message: This node cannot load version 1.
+                    state: dev/p-p2pd-0001-422-08
+                    decision_id: dec_01kd2m9a3c4r
+                case_09:
+                  summary: The policy stopped with a mistake.
+                  value:
+                    message: Version 1 stopped with a mistake.
+                    state: dev/p-p2pd-0001-422-09
+                    decision_id: dec_01kd2m9a3c4r
+                case_0a:
+                  summary: The policy used too much time, work, or memory.
+                  value:
+                    message: Version 1 used too much time.
+                    state: dev/p-p2pd-0001-422-0a
+                    decision_id: dec_01kd2m9a3c4r
+        '429':
+          description: Too many decisions run at the same time.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_0b:
+                  summary: Too many decisions run at the same time.
+                  value:
+                    message: This node is busy. Try one (1) more time over a new connection.
+                    state: dev/p-p2pd-0001-429-0b
+                    decision_id: dec_01kd2m9a3c4r
+        '503':
+          description: The node has no usable bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_0c:
+                  summary: The node has no usable bundle.
+                  value:
+                    message: This node has no bundle. Try one (1) more time over a new connection.
+                    state: dev/p-p2pd-0001-503-0c
+                    decision_id: dec_01kd2m9a3c4r
+  /health:
+    get:
+      tags:
+        - Health
+      operationId: check_health
+      summary: Check the health of this node
+      description: |-
+        Goal: See whether this node answers, which bundle it uses, what needs attention, and a few counts.
+
+        Who: Everyone who can reach the node, without a secret.
+        - The HTTP status is 200 for a healthy or a degraded node, and 503 for a node that is not ready.
+        - In Kubernetes, use it for the readiness probe. A restart does not repair the storage.
+        - The decision records hold the details, such as the time that each decision took.
+      x-requirements:
+        - FR-013
+        - FR-020
+        - FR-051
+        - FR-052
+        - FR-053
+        - FR-054
+        - FR-055
+        - FR-057
+      security: []
+      responses:
+        '200':
+          description: The node answers questions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                healthy:
+                  summary: Healthy
+                  value:
+                    status: healthy
+                    problems: []
+                    pulls_from_storage: true
+                    bundle: 1766390400-4711
+                    bundle_saved_at: '2026-12-22T09:00:00Z'
+                    storage_last_reached_at: '2026-12-22T09:05:00Z'
+                    certificate_expires_at: '2027-03-22T00:00:00Z'
+                    metrics:
+                      started_at: '2026-12-22T09:00:00Z'
+                      locks: 57
+                      decisions: 112166
+                      refused: 23
+                      records_lost: 0
+                degraded:
+                  summary: Degraded, because the disk is full
+                  value:
+                    status: degraded
+                    problems:
+                      - The node cannot save its bundle, because the disk is full.
+                    pulls_from_storage: true
+                    bundle: 1766390400-4711
+                    bundle_saved_at: '2026-12-22T09:00:00Z'
+                    storage_last_reached_at: '2026-12-22T09:05:00Z'
+                    certificate_expires_at: '2027-03-22T00:00:00Z'
+                    metrics:
+                      started_at: '2026-12-22T09:00:00Z'
+                      locks: 57
+                      decisions: 112166
+                      refused: 23
+                      records_lost: 0
+        '503':
+          description: The node refuses every question.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                not_ready:
+                  summary: Not ready
+                  value:
+                    status: not_ready
+                    problems:
+                      - The node has no saved bundle, and it cannot read a bundle from the storage.
+                    pulls_from_storage: true
+                    bundle: 0-0
+                    certificate_expires_at: '2027-03-22T00:00:00Z'
+                    metrics:
+                      started_at: '2026-12-22T09:05:00Z'
+                      locks: 0
+                      decisions: 0
+                      refused: 8
+                      records_lost: 0
+  /v1/bundle:
+    get:
+      tags:
+        - Bundle
+      operationId: dump_bundle
+      summary: Dump the bundle
+      description: |-
+        Goal: Read everything that this node holds.
+
+        Who: The team that runs p2p.
+
+        Header: `Authorization: Bearer <value>`. The value is the admin secret of the node.
+        - Protect the answer, because it shows all policies and entries.
+        - You can load the same document again with `PUT /v1/bundle`, on a node that does not pull.
+
+        **State codes**
+        - `dev/p-p2pd-0002-200-01`: The complete bundle.
+        - `dev/p-p2pd-0002-401-02`: The admin secret is missing or wrong, or this node has none.
+      x-requirements:
+        - FR-014
+        - FR-019
+      security:
+        - admin_secret: []
+      x-causes:
+        401-02: admin_secret_not_proven
+      responses:
+        '200':
+          description: The complete bundle.
+          headers:
+            ETag:
+              description: The number of the bundle, in quotation marks.
+              schema:
+                type: string
+              example: '"1766390400-4711"'
+            P2p-State:
+              description: The state code of this answer. The document itself has no `message` and no `state`, so that you can load it again unchanged.
+              schema:
+                type: string
+                example: dev/p-p2pd-0002-200-01
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bundle'
+              examples:
+                one_lock:
+                  summary: One (1) app and one (1) lock
+                  value:
+                    apps:
+                      - app: app_k3v9q2m7
+                        pass_digest: 3a56f686883e892e8045c5ad147e2f760e5616eeae63918b0f3dfc51d47f5734
+                    locks:
+                      - lock: lock_b7x4t1n8
+                        highest_version: 1
+                        current_version: 1
+                        associations:
+                          - app_k3v9q2m7
+                        versions:
+                          - version: 1
+                            file: |
+                              FACTS = {"organization": {"type": "text", "required": True}}
+                              DATA = ["roles"]
+
+                              def evaluate(input, data):
+                                  key = (input.facts["organization"], input.caller)
+                                  return "billing-admin" in data["roles"].get(key, [])
+                            contract:
+                              roles:
+                                description: Who has which role. The organization is the ID from the billing system, and the user is the customer number.
+                                key:
+                                  - organization
+                                  - user
+                                value:
+                                  type: list
+                                  items:
+                                    type: text
+                            data:
+                              roles:
+                                - key:
+                                    - acme
+                                    - '42'
+                                  value:
+                                    - billing-admin
+                                - key:
+                                    - acme
+                                    - '43'
+                                  value:
+                                    - viewer
+        '401':
+          description: The admin secret is missing or wrong, or this node has none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_02:
+                  summary: The admin secret is missing or wrong, or this node has none.
+                  value:
+                    message: The admin secret is not valid.
+                    state: dev/p-p2pd-0002-401-02
+    put:
+      tags:
+        - Bundle
+      operationId: load_bundle
+      summary: Load a bundle
+      description: |-
+        Goal: Replace everything that this node holds.
+
+        Who: The team that runs p2p.
+
+        Header: `Authorization: Bearer <value>`. The value is the admin secret of the node.
+        - The node takes over the complete document, or nothing.
+        - The document has the same form as the answer of `GET /v1/bundle`.
+        - A node that pulls from the storage refuses this, because its next pull replaces the document.
+
+        **State codes**
+        - `dev/p-p2pd-0003-200-01`: The node uses the new bundle, and saved it.
+        - `dev/p-p2pd-0003-200-06`: The node uses the new bundle, but failed to save it.
+        - `dev/p-p2pd-0003-400-00`: The request has a wrong form.
+        - `dev/p-p2pd-0003-401-02`: The admin secret is missing or wrong, or this node has none.
+        - `dev/p-p2pd-0003-409-03`: This node takes its bundle only from the storage.
+        - `dev/p-p2pd-0003-412-04`: The node changed after the number in `If-Match`.
+        - `dev/p-p2pd-0003-422-05`: The document has a wrong policy, contract, or entry, or something in it is there two (2) times.
+      x-requirements:
+        - FR-010
+        - FR-012
+        - FR-014
+        - FR-015
+        - FR-036
+        - FR-050
+        - FR-051
+        - FR-064
+      security:
+        - admin_secret: []
+      x-causes:
+        400-00: bad_request
+        401-02: admin_secret_not_proven
+        409-03: pulls_from_storage
+        412-04: bundle_outdated
+        422-05: check_failed
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          schema:
+            type: string
+          example: '"1766390400-4711"'
+          description: The number from `ETag` of your last dump. The node then refuses the document if someone changed the node since that dump.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Bundle'
+            examples:
+              one_lock:
+                summary: One (1) app and one (1) lock
+                value:
+                  apps:
+                    - app: app_k3v9q2m7
+                      pass_digest: 3a56f686883e892e8045c5ad147e2f760e5616eeae63918b0f3dfc51d47f5734
+                  locks:
+                    - lock: lock_b7x4t1n8
+                      highest_version: 1
+                      current_version: 1
+                      associations:
+                        - app_k3v9q2m7
+                      versions:
+                        - version: 1
+                          file: |
+                            FACTS = {"organization": {"type": "text", "required": True}}
+                            DATA = ["roles"]
+
+                            def evaluate(input, data):
+                                key = (input.facts["organization"], input.caller)
+                                return "billing-admin" in data["roles"].get(key, [])
+                          contract:
+                            roles:
+                              description: Who has which role. The organization is the ID from the billing system, and the user is the customer number.
+                              key:
+                                - organization
+                                - user
+                              value:
+                                type: list
+                                items:
+                                  type: text
+                          data:
+                            roles:
+                              - key:
+                                  - acme
+                                  - '42'
+                                value:
+                                  - billing-admin
+                              - key:
+                                  - acme
+                                  - '43'
+                                value:
+                                  - viewer
+      responses:
+        '200':
+          description: The node uses the new bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loaded'
+              examples:
+                loaded:
+                  summary: Loaded and saved
+                  value:
+                    bundle: 1766390400-4712
+                    saved: true
+                    message: The node uses the new bundle.
+                    state: dev/p-p2pd-0003-200-01
+                unsaved:
+                  summary: Loaded, but not saved
+                  value:
+                    bundle: 1766390400-4712
+                    saved: false
+                    message: The node uses the new bundle, but the disk is full. A restart brings back the last bundle that the node saved.
+                    state: dev/p-p2pd-0003-200-06
+        '400':
+          description: The request has a wrong form.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_00:
+                  summary: The request has a wrong form.
+                  value:
+                    message: The document is not valid JSON.
+                    state: dev/p-p2pd-0003-400-00
+        '401':
+          description: The admin secret is missing or wrong, or this node has none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_02:
+                  summary: The admin secret is missing or wrong, or this node has none.
+                  value:
+                    message: The admin secret is not valid.
+                    state: dev/p-p2pd-0003-401-02
+        '409':
+          description: This node takes its bundle only from the storage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_03:
+                  summary: This node takes its bundle only from the storage.
+                  value:
+                    message: This node pulls its bundle from the storage. Make the change in p2p-m.
+                    state: dev/p-p2pd-0003-409-03
+        '412':
+          description: The node changed after the number in `If-Match`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_04:
+                  summary: The node changed after the number in If-Match.
+                  value:
+                    message: The node now uses bundle 1766390400-4712. Dump it again.
+                    state: dev/p-p2pd-0003-412-04
+        '422':
+          description: The document has a wrong policy, contract, or entry, or something in it is there two (2) times.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_05:
+                  summary: The document has a wrong policy, contract, or entry, or something in it is there two (2) times.
+                  value:
+                    message: The document has two (2) mistakes.
+                    state: dev/p-p2pd-0003-422-05
+                    details:
+                      - 'Lock lock_b7x4t1n8, version 1, data set roles, key acme 43: The value is a text, but the contract asks for a list.'
+                      - 'Lock lock_b7x4t1n8, version 1, line 6 of the policy: The file ends too early.'
+components:
+  securitySchemes:
+    app_pass:
+      type: http
+      scheme: bearer
+      description: |-
+        The pass of the app that asks. It starts with `p2p_ap_`.
+        - The team makes it from the secret of the app, with the command of the project.
+    admin_secret:
+      type: http
+      scheme: bearer
+      description: |-
+        The secret of this one (1) node. It starts with `p2p_ad_`.
+        - The command of the project makes it, and the team sets it on the host of the node. It is not the master key, and p2p-m does not accept it.
+  parameters: {}
+  schemas:
+    AppId:
+      type: string
+      description: The permanent ID of an app.
+      pattern: ^app_[a-z0-9]+$
+      example: app_k3v9q2m7
+    LockId:
+      type: string
+      description: The permanent ID of a lock.
+      pattern: ^lock_[a-z0-9]+$
+      example: lock_b7x4t1n8
+    VersionNumber:
+      type: integer
+      description: The number of a version of the policy. p2p-m counts from one (1) up, and never uses a number again.
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+      example: 1
+    BundleNumber:
+      type: string
+      description: |-
+        The number of a bundle.
+        - It has two (2) whole numbers with a hyphen between them, a series and a count.
+        - Compare the series first, and then the count.
+      pattern: ^[0-9]+-[0-9]+$
+      example: 1766390400-4711
+    Starlark:
+      type: string
+      description: |-
+        One (1) Starlark file.
+        - It is self-contained. It cannot import code with `load`.
+        - `FACTS` declares the facts that it needs.
+        - `DATA` names the data sets that it reads. They are exactly those of its contract.
+        - It reads only the data of its own version.
+      minLength: 1
+      example: |
+        FACTS = {"organization": {"type": "text", "required": True}}
+        DATA = ["roles"]
+
+        def evaluate(input, data):
+            key = (input.facts["organization"], input.caller)
+            return "billing-admin" in data["roles"].get(key, [])
+    Contract:
+      type: object
+      description: |-
+        What the data of a version must look like, by the name of the data set.
+        - A version without data has an empty contract.
+        - A name has only small letters, digits, and underscores, and starts with a letter.
+        - A name has a maximum of sixty-four (64) characters.
+      additionalProperties:
+        $ref: '#/components/schemas/DataSetContract'
+      example:
+        roles:
+          description: Who has which role. The organization is the ID from the billing system, and the user is the customer number.
+          key:
+            - organization
+            - user
+          value:
+            type: list
+            items:
+              type: text
+    DataSetContract:
+      type: object
+      required:
+        - description
+        - key
+        - value
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+          description: What the keys and the values hold, in words.
+        key:
+          type: array
+          description: The names of the texts that make up a key, in this order.
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+          example:
+            - organization
+            - user
+        value:
+          allOf:
+            - $ref: '#/components/schemas/Shape'
+          description: The shape of every value.
+    Shape:
+      type: object
+      description: The shape of a value, or of a part of a value.
+      required:
+        - type
+      additionalProperties: false
+      properties:
+        type:
+          type: string
+          description: The kind of value. A `list` needs `items`, and an `object` needs `fields`.
+          enum:
+            - text
+            - number
+            - boolean
+            - list
+            - object
+        items:
+          allOf:
+            - $ref: '#/components/schemas/Shape'
+          description: The shape of every item in a list.
+        fields:
+          type: object
+          description: The fields of an object, by name.
+          additionalProperties:
+            $ref: '#/components/schemas/Shape'
+        optional:
+          type: boolean
+          description: An entry can leave out this field of an object.
+          default: false
+    Key:
+      type: array
+      description: The key of an entry. It is a list of texts, as the contract says.
+      items:
+        type: string
+        minLength: 1
+      minItems: 1
+      example:
+        - acme
+        - '42'
+    Entry:
+      type: object
+      required:
+        - key
+        - value
+      additionalProperties: false
+      properties:
+        key:
+          $ref: '#/components/schemas/Key'
+        value:
+          description: The value. It has the shape that the contract says, and no part of it is null.
+          anyOf:
+            - type: string
+            - type: number
+            - type: boolean
+            - type: array
+              items: {}
+            - type: object
+          example:
+            - billing-admin
+    StateCode:
+      type: string
+      description: |-
+        What happened, as a code for programs.
+        - `dev` is the environment. The config file of the node sets it.
+        - `p-p2pd` stands for p2p-d.
+        - `0001` is the number of the operation.
+        - `200` is the HTTP status.
+        - `01` is the number of the case in this operation.
+        - The numbers of operations and cases go on with the letters from a to z after 9.
+        - A code never gets another meaning later.
+      pattern: ^[a-z0-9]+/p-p2pd-[0-9a-z]{4,}-[0-9]{3}-[0-9a-z]{2,}$
+      example: dev/p-p2pd-0001-200-01
+    Question:
+      type: object
+      description: A question has a maximum of sixty-four (64) KiB by default.
+      required:
+        - lock
+        - version
+        - caller
+      additionalProperties: false
+      properties:
+        lock:
+          allOf:
+            - $ref: '#/components/schemas/LockId'
+          description: The lock that protects the block. Your code fixes this value.
+        version:
+          description: |-
+            Which version of the policy decides. Your code fixes this value.
+            - A number always means this one (1) version. No switch in p2p-m changes it.
+            - `current` means the version that an owner of the lock made current. An owner can then change your decisions without a change in your code.
+            - Without this field, the node refuses the question. It never picks the newest version.
+          oneOf:
+            - $ref: '#/components/schemas/VersionNumber'
+            - type: string
+              enum:
+                - current
+          example: 1
+        caller:
+          type: string
+          description: Who or what wants to do this. Take the caller from a login that your app checked.
+          minLength: 1
+          example: '42'
+        facts:
+          type: object
+          additionalProperties:
+            description: Any JSON value.
+          example:
+            organization: acme
+          description: |-
+            What your app knows about the thing that the caller wants to open.
+            - In p2p-m, show the lock to see which facts the version needs.
+            - The policy never sees any other fact. The `message` of the answer then names it.
+            - If a declared fact is missing too, the node refuses the question.
+    Answer:
+      type: object
+      required:
+        - output
+        - lock
+        - version
+        - bundle
+        - decision_id
+        - message
+        - state
+      additionalProperties: false
+      properties:
+        output:
+          description: |-
+            What the policy returned, unchanged.
+            - Only exactly `true` opens a block.
+            - Exactly `false` means "denied".
+            - Every other output, such as a list or an object, is data for your app. It never opens a block.
+          example: true
+        lock:
+          $ref: '#/components/schemas/LockId'
+        version:
+          allOf:
+            - $ref: '#/components/schemas/VersionNumber'
+          description: The number of the version that decided, also if you asked for `current`.
+        bundle:
+          allOf:
+            - $ref: '#/components/schemas/BundleNumber'
+          description: The bundle that the node used.
+        decision_id:
+          type: string
+          description: The ID of this decision in the decision records.
+          example: dec_01kd2m8x5v7q
+        message:
+          type: string
+          description: What happened, in words.
+        state:
+          $ref: '#/components/schemas/StateCode'
+    Bundle:
+      type: object
+      description: |-
+        Everything that a node needs to decide. It holds nothing that works as a credential.
+        - This form is for people and tools. In its memory, the node keeps a faster form.
+      required:
+        - apps
+        - locks
+      additionalProperties: false
+      properties:
+        apps:
+          type: array
+          description: All apps.
+          items:
+            type: object
+            required:
+              - app
+              - pass_digest
+            additionalProperties: false
+            properties:
+              app:
+                $ref: '#/components/schemas/AppId'
+              pass_digest:
+                type: string
+                description: |-
+                  The SHA-256 of the app pass of this app.
+                  - The command of the project makes this value together with the app pass.
+                  - Nobody can use this value as an app pass.
+                pattern: ^[0-9a-f]{64}$
+        locks:
+          type: array
+          description: All locks with all versions of their policy.
+          items:
+            type: object
+            required:
+              - lock
+              - associations
+              - versions
+            additionalProperties: false
+            properties:
+              lock:
+                $ref: '#/components/schemas/LockId'
+              highest_version:
+                type: integer
+                description: The highest version number that the lock has ever had. If this is missing or too low, the node uses the highest number in `versions`.
+                minimum: 0
+              current_version:
+                allOf:
+                  - $ref: '#/components/schemas/VersionNumber'
+                description: |-
+                  The version that decides for apps that ask for `current`. It must be in `versions`.
+                  - Without this field, no version is current.
+              associations:
+                type: array
+                description: The apps that can use this lock.
+                items:
+                  $ref: '#/components/schemas/AppId'
+              versions:
+                type: array
+                description: All versions of the policy. A lock without a policy has an empty list.
+                items:
+                  type: object
+                  required:
+                    - version
+                    - file
+                    - contract
+                    - data
+                  additionalProperties: false
+                  properties:
+                    version:
+                      $ref: '#/components/schemas/VersionNumber'
+                    file:
+                      allOf:
+                        - $ref: '#/components/schemas/Starlark'
+                      description: The Starlark file, as one (1) text.
+                    contract:
+                      $ref: '#/components/schemas/Contract'
+                    data:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Entry'
+                      description: The entries, by the name of the data set. A data set that is not here counts as unfilled.
+    Loaded:
+      type: object
+      required:
+        - bundle
+        - saved
+        - message
+        - state
+      additionalProperties: false
+      properties:
+        bundle:
+          allOf:
+            - $ref: '#/components/schemas/BundleNumber'
+          description: The number that the node gave to this bundle.
+        saved:
+          type: boolean
+          description: The node saved the bundle to its disk. If this is false, a restart brings back the last bundle that the node saved.
+        message:
+          type: string
+          description: What happened, in words.
+        state:
+          $ref: '#/components/schemas/StateCode'
+    Health:
+      type: object
+      required:
+        - status
+        - problems
+        - pulls_from_storage
+        - bundle
+        - certificate_expires_at
+        - metrics
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          description: |-
+            How this node is doing.
+            - `healthy` means that the node answers, and nothing needs attention.
+            - `degraded` means that the node answers, but something needs attention. Keep it in traffic.
+            - `not_ready` means that the node refuses every question.
+          enum:
+            - healthy
+            - degraded
+            - not_ready
+        problems:
+          type: array
+          description: What needs attention, in words. The list is empty for a healthy node, and it never names an app, a lock, a caller, or a place in the storage.
+          items:
+            type: string
+        pulls_from_storage:
+          type: boolean
+          description: The node pulls its bundle from the storage. If this is false, a person loads the bundle.
+        bundle:
+          allOf:
+            - $ref: '#/components/schemas/BundleNumber'
+          description: The bundle that the node uses. A node without a bundle shows `0-0`.
+        bundle_saved_at:
+          type: string
+          description: When someone last changed something in this bundle.
+          format: date-time
+        storage_last_reached_at:
+          type: string
+          description: When the node last found a bundle at its place in the storage.
+          format: date-time
+        certificate_expires_at:
+          type: string
+          description: When the certificate of the node expires.
+          format: date-time
+        metrics:
+          type: object
+          description: A few counts.
+          required:
+            - started_at
+            - locks
+            - decisions
+            - refused
+            - records_lost
+          additionalProperties: false
+          properties:
+            started_at:
+              type: string
+              description: When this node started. The counts of questions and records below begin at this time.
+              format: date-time
+              example: '2026-12-22T09:00:00Z'
+            locks:
+              type: integer
+              description: How many locks the node knows.
+            decisions:
+              type: integer
+              description: How many questions got the output of a policy.
+            refused:
+              type: integer
+              description: How many questions got an error.
+            records_lost:
+              type: integer
+              description: How many decision records got lost on the way.
+    Error:
+      type: object
+      required:
+        - message
+        - state
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+          description: The cause in words, for people. It never shows a policy, an entry, or the value of a fact.
+        state:
+          $ref: '#/components/schemas/StateCode'
+        details:
+          type: array
+          description: Every problem in the document, with its place. Only the status 422 of a load has this field.
+          items:
+            type: string
+        decision_id:
+          type: string
+          description: The ID of this refusal in the decision records. Every refused question has this field.
+        bundle:
+          allOf:
+            - $ref: '#/components/schemas/BundleNumber'
+          description: The bundle on this node. Only the answer about a missing version has this field.
+        highest_version:
+          type: integer
+          description: |-
+            The highest version number that the lock has ever had, as far as this node knows. Only the answer about a missing version has this field.
+            - If your version is higher, it has not arrived on this node yet, or nobody has published it.
+            - If your version is not higher, someone deleted it, or it never existed.
+            - Zero (0) means that this node has never seen a policy of the lock.
+          minimum: 0
+      description: |-
+        Why a request failed.
+        - `message` says it in words, and `state` says it for programs.
+        - Each operation lists its state codes with their meaning.
+
+        | Status | Meaning | What helps |
+        |---|---|---|
+        | 400 | The form of the request is wrong, it has an unknown or repeated field, or the question is too big. | Correct the request. |
+        | 401 | The app pass is missing or wrong, or someone deleted the app. | Check the app pass. A new app needs a few seconds to reach the node. |
+        | 401 | The admin secret is missing or wrong, or this node has none. | Check the admin secret of this node. |
+        | 403 | The app cannot use this lock. | Ask the owner of the lock for access. New access needs a few seconds to reach the node. |
+        | 404 | The node does not know the lock. | Check the ID. A new lock needs a few seconds to reach the node. |
+        | 404 | The node does not have the version, or no version is current. | Try one (1) more time over a new connection, with the same version. `highest_version` helps your team to find the cause. |
+        | 409 | This node takes its bundle only from the storage. | Make the change in p2p-m. |
+        | 412 | The node changed after the number in `If-Match`. | Dump the bundle again, and repeat your change. |
+        | 422 | A required fact is missing or empty, or a declared fact is null or has the wrong type. Or an unknown fact is there while a declared fact is missing. | Correct every fact that `message` names. An empty text, list, or object counts as empty, but zero (0) and `false` do not. |
+        | 422 | The policy read a data set that is not filled on this node. | New data needs a few seconds to reach the node. After that, tell the owner of the lock. |
+        | 422 | This node cannot load the policy. | Tell the team that runs p2p. |
+        | 422 | The policy stopped with a mistake. | Give the `decision_id` to the owner of the lock. |
+        | 422 | The policy used too much time, work, or memory. | Tell the owner of the lock. |
+        | 422 | A policy, a contract, an entry, or a current version is wrong, or the same ID, version, key, or digest is there two (2) times. | Correct every item in `details`. |
+        | 429 | Too many decisions run at the same time. | Try one (1) more time over a new connection. |
+        | 503 | The node has no usable bundle. | Try one (1) more time over a new connection. |

@@ -1,0 +1,40 @@
+# p2p-d.yml, the config file of one (1) node.
+# The specification of p2p has the rules, in contracts/config.md.
+# A change in this file needs a restart. A new secret in one (1) of the named files does not.
+
+poll_interval: 5s                 # how often the node looks for a newer bundle
+bundle:                           # where the bundle is, in R2, S3, or another storage with the S3 protocol
+  endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com
+  region: auto                    # R2 takes "auto". S3 needs the region of the bucket.
+  bucket: p2p-bundles
+  folder: dev
+  credentials_file: /run/secrets/p2p/storage   # may only read. Leave it out if the host already has access.
+
+check_keys:                       # these keys check the signature of p2p-m. They are not secret.
+  - BASE64_OF_THE_PUBLIC_KEY
+environment: dev                  # every state code begins with it
+certificate_file: /run/secrets/p2p/node.crt
+certificate_key_file: /run/secrets/p2p/node.key
+
+# Everything below is optional. The live lines show the defaults, except for the admin secret. Take away the "#" at the start of another line to use it.
+start_wait: 10s                   # how long the node looks for a newer bundle at its start, before it uses the saved one
+admin_secret_file: /run/secrets/p2p/admin      # without it, the node refuses to dump or load its bundle
+listen: 0.0.0.0:8443
+local_listen: 127.0.0.1:8081      # only for the scheduler on the same host. It must know this address.
+data_folder: /var/lib/p2p-d       # the node saves its bundle here
+records: stdout                   # where the decision records go. The other choices are the path of a file, or an address with https.
+# records_token_file: /run/secrets/p2p/records-token   # the token for the receiver. Only together with an address with https in "records".
+# log_level: info                 # the default. The lowest level in the log for people: error, warn, info, or debug
+limits:
+  decision_time: 100ms
+  decision_steps: 100000
+  decision_memory: 4MiB
+  question_size: 64KiB
+  wait_when_busy: 50ms            # how long a question waits for a free place
+  # The next three (3) limits have defaults that depend on the number of processors. These are the values for four (4) processors.
+  # decisions_at_once: 16              # in total: four (4) times the number of processors
+  # decisions_at_once_per_lock: 4      # for any one (1) lock: the number of processors
+  # decisions_at_once_per_version: 2   # for any one (1) version: half of the number of processors
+
+# A node without storage has this line in place of "poll_interval", "bundle", and "check_keys". It has no "start_wait" either.
+# standalone: true

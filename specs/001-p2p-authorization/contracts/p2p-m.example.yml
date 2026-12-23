@@ -1,0 +1,40 @@
+# p2p-m.yml, the config file of p2p-m.
+# The specification of p2p has the rules, in contracts/config.md.
+# This file holds no secret. It only names the files that hold one (1).
+# A change in this file needs a restart. A new secret in one (1) of the named files does not.
+
+bundle:                           # where p2p-m puts the bundle. Every node names the same place.
+  endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com
+  region: auto                    # R2 takes "auto". S3 needs the region of the bucket.
+  bucket: p2p-bundles
+  folder: dev
+  credentials_file: /run/secrets/p2p/storage-bundle     # may read, list, write, and delete. Leave it out if the host already has access.
+own_part:                         # what only p2p-m needs. It must be another bucket, and no node may read it.
+  endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com
+  region: auto
+  bucket: p2p-own
+  folder: dev
+  credentials_file: /run/secrets/p2p/storage-own        # may read, list, write, and delete. Leave it out if the host already has access.
+
+signing_key_file: /run/secrets/p2p/signing-key          # p2p-m signs with it. Never put it on a node or into the storage.
+check_keys:                       # one (1) or two (2) keys that check the signature. They are not secret. One of them belongs to the signing key.
+  - BASE64_OF_THE_PUBLIC_KEY
+environment: dev                  # every state code begins with it. Give the nodes the same one.
+certificate_file: /run/secrets/p2p/manage.crt
+certificate_key_file: /run/secrets/p2p/manage.key
+
+# Everything below is optional. The live lines show the defaults. Take away the "#" at the start of another line to use it.
+listen: 0.0.0.0:8444              # let only the network of the company reach it
+local_listen: 127.0.0.1:8082      # only for the scheduler on the same host. It must know this address.
+data_folder: /var/lib/p2p-m       # the copy that p2p-m compares with the storage. It must survive a restart.
+change_log: stdout                # where the log of changes goes. The other choices are the path of a file, or an address with https.
+# change_log_token_file: /run/secrets/p2p/log-token   # the token for the receiver. Only together with an address with https in "change_log".
+# log_level: info                 # the default. The lowest level in the log for people: error, warn, info, or debug
+compare_interval: 1m              # how often p2p-m compares its copy with the storage
+limits:                           # what p2p holds at one (1) time. A lower limit deletes nothing.
+  apps: 10000
+  locks_per_app: 100              # for each app that owns them
+  lock_space_per_app: 50MiB       # policies, contracts, data, and descriptions of versions of these locks. A lock without an owner has this space for itself.
+  shared_policies_per_app: 100    # the master key has no such limit
+  shared_policy_space_per_app: 5MiB
+  bundle_size: 250MiB             # every node holds all of it in memory
