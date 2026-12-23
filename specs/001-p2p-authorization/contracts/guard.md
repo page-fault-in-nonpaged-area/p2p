@@ -170,7 +170,7 @@ For the current version (FR-064), the second argument is `guard.CurrentVersion()
 | `Address` | required. `https://host` or `https://host:port`, with or without one (1) `/` at the end. No user, path, query, or fragment. | `guard: Address must have the form https://host or https://host:port` |
 | `TimeLimit` | zero (0) means two hundred (200) ms. A negative value is an error. There is no upper limit. | `guard: TimeLimit must not be negative` |
 | `PassFile`, `Pass` | exactly one (1) of them | `guard: set exactly one of PassFile and Pass` |
-| content of `PassFile` | the file is there and has the right form, see below | `guard: PassFile: ` and the cause, never the content |
+| content of `PassFile` | the file is there, is a regular file or a link to one, and has the right form, see below | `guard: PassFile: ` and the cause, never the content |
 
 - `Roots` nil means the roots of the host. A test or a company with its own root gives a pool. The pool then replaces the roots of the host.
 - A `Guard` never changes after `New`. Many goroutines can use it at the same time.
@@ -313,7 +313,7 @@ This table has every state code of `ask`, which is the operation `0001`.
 | `canceled` | The app canceled `ctx`. | 0, 1, or 2 | Usually nothing. The caller has left. |
 | `node_unreachable` | The connection failed, it broke before the answer was complete, or the answer is no HTTP or has a header larger than 64 KiB. A node also cuts the connection after a mistake in its own code. | 2, or 1 if no time was left | Check the address, the network, whether p2p-d runs, and its log. |
 | `node_not_trusted` | The certificate does not fit the roots or the name, or the other side does not speak TLS. | 1 or 2 | Check the certificate of p2p-d, the name in the address, and `Roots`. Never switch the check off. |
-| `answer_invalid` | The answer is damaged, it does not come from p2p-d, or it has no state code or one that this release does not know. | 1 or 2 | Check that the address leads to p2p-d, and not to another service. A plain 404 or 405 without a body means a wrong path or a wrong service. If the address is right, use a newer release of the guard. |
+| `answer_invalid` | The answer is damaged, it has the status 101, it does not come from p2p-d, or it has no state code or one that this release does not know. | 1 or 2 | Check that the address leads to p2p-d, and not to another service. A plain 404 or 405 without a body means a wrong path or a wrong service. If the address is right, use a newer release of the guard. |
 | `answer_mismatch` | The answer is about another lock or version. | 1 or 2 | Tell the team that runs p2p. This is never a normal case. |
 | `output_not_boolean` | `Run` got an output that is neither `true` nor `false`. The policy needs `Output`. | 1 or 2 | Use `Output` for this policy, or name a version that returns true or false. |
 
@@ -354,7 +354,7 @@ User-Agent: p2p-guard
 | Response headers | a maximum of sixty-four (64) KiB | |
 
 **Time limit (FR-026)**
-- `TimeLimit` is the time within which a check returns. The default is two hundred (200) ms, with the retry.
+- `TimeLimit` is the time within which a check returns. The default is two hundred (200) ms, with the retry. One (1) exception: the guard cannot interrupt the reading of one (1) very large value, so such a check can return later. The block stays closed.
 - The guard stops all work at nineteen twentieths (19/20) of it, which is one hundred and ninety (190) ms by default. Reason: the return itself also needs time.
 - An earlier deadline of `ctx` wins.
 - The first try can use all of the time that is left. A node can need one hundred and fifty (150) ms for a correct answer: fifty (50) ms to wait and one hundred (100) ms to decide.
@@ -421,6 +421,8 @@ A valid answer is one of these two (2). Sections 6 and 7 use the word in this se
 - Example of a wrong one: a load balancer answers 502 with HTML. The reason is `answer_invalid`.
 
 **How to read the JSON.** Do not use `json.Unmarshal` for the whole answer. It takes `OUTPUT` for `output`, and with a repeated name the last one wins, so `{"output":false,"OUTPUT":true}` would open the block. Read the top level with `json.Decoder.Token`, and each value into a `json.RawMessage`. Keep the values in a map with the exact name, refuse a name that is already in it, and take only the known names out of it. A field of the type text must begin with `"`, because `json.Unmarshal` accepts `null` for a text without an error.
+
+**Known limit.** An answer does not say to which question it belongs. The guard trusts the party that holds the certificate of the node. If this party makes a mistake, such as a broken load balancer, it could give the answer of one (1) question to another question about the same lock. The guard cannot notice this.
 
 ## 9. Failure tests of the package (SC-004)
 

@@ -90,7 +90,7 @@ A node with storage uses only `installation` and `bundle/`. A standalone node us
 4. Rename it to its name.
 5. Sync the folder of its new name.
 
-Up to thirty-two (32) files can go through these steps at the same time. A root goes alone, after step 5 of every file that it names.
+Up to thirty-two (32) files can go through these steps at the same time. A root goes alone, after step 5 of every file that it names. The folder of a part can be synced after each file, or one (1) time after all files and before the root. Both ways are safe.
 
 ## 2. Rules for every file
 
@@ -662,7 +662,7 @@ Steps:
 
 `pending` comes after the uploads. Whoever completes the save later only has to write two (2) roots. It has no signature of its own, because both roots inside have one.
 
-The form of `pending` never changes, and only the roots inside have a `format`. Reason: a release would otherwise take the `pending` of a newer release for a damaged file. A `pending` that is there, but damaged, or longer than 3 MiB (3,145,728 bytes), counts as row 7 of section 8.5: a person decides.
+The form of `pending` never changes, and only the roots inside have a `format`. Reason: a release would otherwise take the `pending` of a newer release for a damaged file. A `pending` that is there, but damaged, or longer than 3 MiB (3,145,728 bytes), counts as row 7 of section 8.5: a person decides. It also counts as damaged if the signature of its own part fits no key in `check_keys`, or if this own part does not name the SHA-256 and the size of its bundle. A reader does not check whether `pending` is canonical (section 2.3).
 
 Example: the save after the one in section 3.4 removes `["acme","43"]`. Its number is `1766390400-4712`, its `saved_at` is `2026-12-22T09:05:00Z`, and the new mark has the time `1797930300`. 81,942 bytes, SHA-256 `2686e6db5da9b21e9c6d0014814035f8954adcb865b280b0ba970c665e1e0d8b`:
 
@@ -744,7 +744,9 @@ Reason for the second row: a PUT with a timeout can still arrive later. If the o
 | Refused | Deletes `pending`, syncs the folder, and then deletes the `.open` file. The answer is 503 `not_ready`. Nothing changed | `pending` stays. The answer is 504 `outcome_unknown` |
 | Unclear | `pending` stays. The answer is 504 `outcome_unknown` | `pending` stays. The answer is 504 `outcome_unknown` |
 
-The code of p2p-m has these errors for these ends (`installation.Host`). The first row that fits counts:
+**If a save that changed nothing cannot take its `pending` back**, because it cannot delete it or put the old one back, this is the case "unclear". The `.open` file then stays, and the error is always `ErrOutcomeUnknown`.
+
+The code of p2p-m has these errors for all other ends (`installation.Host`). The first row that fits counts:
 
 | End | Error |
 |---|---|
@@ -770,10 +772,10 @@ The command `compare_state` makes the regular comparison. The scheduler calls it
 
 The timeout of a list counts for each page alone, not for the complete list. A timeout of a GET counts as "cannot be read". p2p-m and the node look again at their next regular time.
 
-**A silent scheduler does not stop the comparisons.** If the last comparison of `compare_state` began more than two (2) times `compare_interval` ago, or if there was none since the start, the next request to the public port first makes this comparison, in the same way as a call of `compare_state`.
+**A silent scheduler does not stop the comparisons.** If no call of `compare_state` came for more than two (2) times `compare_interval`, or if there was no comparison since the start, the next request to the public port first makes this comparison, in the same way as a call of `compare_state`. Every call counts, also one that ends at once because another call works. Reason: a comparison can wait for the end of a long save, and this does not mean that the scheduler stopped.
 
-- Every request to the public port that arrives before this comparison has ended waits for it too. Each one waits for a maximum of five (5) seconds. This is the timeout of one (1) GET of a root.
-- p2p-m then answers by the result. If a request has no result after this time, the answer is 503 `not_ready`. The comparison goes on to its end.
+- Every request to the public port that arrives before this comparison has ended waits for it too. The request that makes the comparison waits until it ends. Each of the others waits for a maximum of five (5) seconds. This is the timeout of one (1) GET of a root.
+- p2p-m then answers by the result. If one of the others has no result after this time, the answer is 503 `not_ready`. The comparison goes on to its end.
 - It counts as the last comparison of `compare_state`.
 - `GET /health` does not begin this comparison, and does not wait for it.
 - Reason: without this rule, a p2p-m without a scheduler would answer reads from an old state for ever (FR-056).
@@ -798,6 +800,8 @@ The timeout of a list counts for each page alone, not for the complete list. A t
 | 10 | any | S, C, or a root in P has a right signature and a higher `format` than this release knows | any | **Newer format.** Refuse every request until someone updates p2p-m |
 
 **Row 10 wins over the rows 1 to 7.** Example: S and C are equal, and both have format 3. p2p-m cannot read them, so this is not "same", and p2p-m also deletes nothing. No command helps here (section 11).
+
+**Row 10 does not look at the format of B.** If only the bundle in the storage has a right signature and a higher `format`, `serve` follows the other rows, but every host command refuses (section 11).
 
 **Row 3 wins over row 1.** S and C can be equal, and have a signature that fits no key in `check_keys` any more. Someone then changed `check_keys`.
 
@@ -868,14 +872,15 @@ A node sees the change only after step 7, and then completely (FR-050).
 | Before it begins | Both roots are missing | Checks the signature and every file of the own part. Copies them to the host | Checks the signature and every file of the copy |
 | `before` | `missing`, `missing` | what it read in both places | what it read in both places |
 | Number | section 7.1 | section 7.1 | section 7.1 |
-| `next_version` of every lock | - | plus 100 if any known number is higher than the kept one | the same |
+| `next_version` of every lock | - | plus 100 if any known number is higher than the kept one, or if both own parts have the same number, but not the same content | the same |
 | Upload | all files | all files of the bundle, and every file of the own part that is not one of the files it just checked. Example: the new shards after plus 100 | all files of both parts |
 
 - The sections 8.3 and 8.4 hold here too. In this table, "all files" goes through section 8.3 for every file, not only for new ones. A wrong file under a right name is thus replaced.
 - **Comparison before step 3:** `init` compares as in section 8.5, and goes on only after row 9. If a root is there now, it ends with `ErrStorageChanged`. `take-over` and `put-back` do not compare again. The conditions of the steps 6 and 7 have the ETags that the person saw.
 - A host command makes no later try. If it ends with `pending` in place, `serve` completes the save in its first comparison.
 - The bundle in the storage is never a source. Both commands make it again from the own part.
-- The known numbers are: both own parts, the bundle in the storage if its signature is right, `pending`, and the number that the person gives.
+- `take-over` and `put-back` cannot replace a root in the storage that is longer than 1 MiB, because p2p-m does not read all of it and so has no SHA-256 for `before`. A person deletes this object by hand, and runs the command again.
+- The known numbers are: each own part and the bundle in the storage if its signature is right, `pending`, and the number that the person gives.
 
 Example: the kept state is `1766390400-4698`, a node shows `1766390400-4712`, and the time is 1797931200. The new number is `1797931200-4699`. A lock with `"highest_version":2,"next_version":3` gets `"highest_version":2,"next_version":103`.
 
@@ -893,16 +898,16 @@ The command `pull_bundle` does these steps. The scheduler calls it every second 
 
 **Two (2) looks do not wait for `poll_interval`** (`commands.md`, section 4, steps 5 and 6):
 
-- If `start_wait` ended the first look, the next call goes on with the files that are still missing.
+- If `start_wait` ended the first look, the next call goes on with the files that are still missing. The node keeps what it already built from the others.
 - If the node has no usable bundle, although the signature of its saved root is right, the next call looks again and reads the root without a condition. If the root in the storage has the same number and the same bytes as the saved root, the node takes this bundle all the same. It still refuses a lower number. Reason: the node would otherwise find nothing new, and stay without a bundle.
 
 1. GET `<folder>/root` with `If-None-Match` and the `ETag` of the last root that it handled. The timeout is five (5) seconds. At 304, nothing is new, and a node that refused this root stays degraded. After a failed download, the node reads without the condition. So does a node without a usable bundle.
 2. Check in this order: size, form of the envelope, `payloadType`, signature. Then read only `format`. Then read the complete payload.
-3. Check the installation and the number. At the start of a node, its own bundle is the one in `bundle/root`, if the signature is right:
+3. Check the installation and the number. At the start of a node, its own bundle is the one in `bundle/root`, if the signature is right, and if it does not name another installation than the file `installation`:
 
 | Compared with the own bundle | What the node does |
 |---|---|
-| Other `installation` than in the file `installation` | Refuses |
+| Other `installation` than in the file `installation`. If this file is missing or damaged, the one in `bundle/root` counts. If that is unusable too, every installation is right | Refuses |
 | Lower number | Refuses |
 | Same number, same bytes of the payload | Nothing is new, also if the signature is another one. A node without a usable bundle goes on all the same |
 | Same number, other bytes of the payload | Refuses |
@@ -942,18 +947,19 @@ An association with an app that is not in the bundle is no mistake. Nobody can p
 
 ### 9.3 Saving
 
-1. If the file `installation` is missing, write it.
-2. Delete the files in `bundle/parts/` that neither the saved `bundle/root` nor the new root names. If `bundle/root` or one of its shards is missing or damaged, only the new root counts. If reading fails for another reason, such as a disk error, stop here and delete nothing. Then write the new files into `bundle/parts/`. Reason: a save that failed left such files, and they can keep the disk full.
+1. If the file `installation` is missing or damaged, write it.
+2. Sync the folder `bundle/` and the data folder. Then delete the files in `bundle/parts/` that neither the saved `bundle/root` nor the new root names. If `bundle/root` or one of its shards is missing, damaged, or in a form or a format that this release does not read, only the new root counts. If reading fails for another reason, such as a disk error, stop here and delete nothing. Then write the new files into `bundle/parts/`. Reason: a save that failed left such files, and they can keep the disk full.
 3. Replace `bundle/root`. The old root and its files stay complete until this moment.
 4. Delete the files in `bundle/parts/` that the new root does not name (FR-037).
 
-- The node decides with the new bundle before it is saved. A failure in these steps makes the node degraded, and changes no decision (FR-051). The node tries again with the next bundle, and `pull_bundle` tries again every minute, also on a standalone node.
-- Until a save succeeds, the node keeps in memory the bytes of every file that its bundle names and that is not on its disk yet.
+- The node decides with the new bundle before it is saved. A failure in these steps makes the node degraded, and changes no decision (FR-051). The node tries again with the next bundle, and `pull_bundle` tries again every minute, also on a standalone node. An error in step 4 also counts as a failed save, although the new root is in place. The next try finishes it.
+- Until a save succeeds, the node keeps in memory the bytes of every file that its bundle names and that is not on its disk yet. It gives a save every file whose bytes on the disk are not proven. The save takes a file out of this list as soon as it read it back.
+- **On a node with storage, a save makes room for the next look.** It stops when the next look is due, but not before 2 s. The next call of `pull_bundle` looks first, and then goes on with the save where it stopped. Reason: the first save of a large bundle can take a minute, and a change must reach the node in the times of SC-005.
 - **Only one (1) save runs at a time, and each one saves the bundle that the node uses when the save begins.** A load and a try of `pull_bundle` wait for each other. Reason: the late try of an old bundle must not replace a newer one on the disk (FR-051).
 - **A node saves only while it holds the lock on its data folder.** A node that started without the lock, because it could not write to its folder, tries to take the lock before each later save. Without the lock it saves nothing, so it writes and deletes no file in this folder. If another process holds the lock by then, the node goes on with the bundle in memory, saves nothing, and stays degraded with the problem that a failed save has (D17 in `records.md`, section 7.2). Reason: two (2) nodes must never write to one (1) folder.
-- `installation` is never replaced. It must stay readable when `bundle/` is damaged (FR-050).
+- A readable `installation` is never replaced. It must stay readable when `bundle/` is damaged (FR-050).
 
-**At its start**, the node reads `bundle/root` and every file, with the same checks as in section 9.2, and checks the signature again (FR-057). If a file is missing or wrong, it reads this file from the storage. If that fails too, the node has no usable bundle.
+**At its start**, the node reads `bundle/root` and every file, with the same checks as in section 9.2, and checks the signature again (FR-057). If `bundle/root` and the file `installation` name two (2) installations, the node does not use the saved bundle, and only the file decides which bundle of the storage is right. If a file is missing or wrong, it reads this file from the storage. If that fails too, the node has no usable bundle.
 
 To move a node to another installation, the team stops it, deletes `installation` and `bundle/`, and starts it again.
 
@@ -983,6 +989,7 @@ How the document becomes shards:
 - If the clock still shows the second of the start of the process, the node waits for the next second before it takes the series.
 - The count is the count of the present bundle plus one (1), or 1 without a bundle. Each further load adds one (1), also after a load that the node could not save.
 - Reason: a number that got lost with a full disk then never comes back for other content (FR-050).
+- The clock of a standalone node must not go back. Otherwise two (2) loads can get the same number.
 
 Example: a node starts at 1797930000 and has the saved bundle `1766390400-4711`. Someone loads a document in the same second, so the node waits for 1797930001. This load gets `1797930001-4712`, and the next one `1797930001-4713`.
 
@@ -1021,7 +1028,7 @@ FR-053 gives four (4) rules for two (2) releases that follow each other. They al
 | A reader finds | It does |
 |---|---|
 | A node: a right signature and a higher `format` than it knows | It keeps its bundle, and is degraded. It says that p2p-d needs a new release |
-| p2p-m: the same in its own part, on its host, or in `pending` | It refuses every request (row 10 of section 8.5). Its health check says to update p2p-m (M7a in `records.md`, section 7.3), and names no command. `init`, `take-over`, `put-back`, and `master-key` refuse too, also if only one (1) of the two sides has the newer format. The new release then goes on without help |
+| p2p-m: the same in its own part, on its host, or in `pending` | It refuses every request (row 10 of section 8.5). Its health check says to update p2p-m (M7a in `records.md`, section 7.3), and names no command. `init`, `take-over`, `put-back`, and `master-key` refuse too, also if only one (1) of the two sides, or only the bundle in the storage, has the newer format. The new release then goes on without help |
 
 ## 12. Sizes
 

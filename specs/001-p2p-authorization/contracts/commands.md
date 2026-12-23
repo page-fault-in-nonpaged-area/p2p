@@ -99,7 +99,8 @@ One (1) table for all three programs. A script needs only the code.
 
 - Codes 1 and 2 at the start are the same as in `config.md`, section 9. That section also owns the texts for them, such as `p2p-m: cannot start: /etc/p2p/p2p-m.yml, data_folder: Another p2p-m uses this folder. Stop it first.`
 - **A crash of a Go program also gives 2.** stderr then has a line that begins with `panic:` or `fatal error:`. After a crash of a host command, act as after 6. Each host command also catches a panic of its own goroutine after its first write, and ends with 6.
-- "No" means: no root in the storage and no `root` or `pending` on the host is different. New files in `parts/` that no root names do not count. The operation `clean_storage` of `serve` deletes them (section 1.8).
+- **Code 1 has one (1) exception.** If `take-over` or `put-back` saved the state, but cannot write the number to stdout, the code is 1, and the new state counts.
+- "No" means: no root in the storage and no `root` or `pending` on the host is different. New files in `parts/` that no root names do not count. The operation `clean_storage` of `serve` deletes them (section 1.8). An earlier change that `master-key` completed does not count either (section 3.5).
 - The port of the command line turns the outcome of a command into its text and its exit code. `main.go` only calls `os.Exit` with this number.
 
 ### 1.6 Questions
@@ -113,8 +114,9 @@ One (1) table for all three programs. A script needs only the code.
 
 ### 1.7 Signals during a command
 
-- Before the answer `yes`, SIGINT and SIGTERM end a host command with 4: `p2p-m: A signal stopped the command. Nothing changed.`
-- After it, the first signal changes nothing, because the command is about to finish. A second signal ends it at once with 6. The file of `--out` can then stay.
+- In this section, a signal is SIGINT, SIGTERM, or SIGHUP. A closed terminal sends SIGHUP.
+- Before the answer `yes`, a signal ends a host command with 4: `p2p-m: A signal stopped the command. Nothing changed.`
+- After it, the first signal changes nothing, because the command is about to finish. A second signal ends it at once with 6. Before that, the program writes the text of `ErrOutcomeUnknown` for this command to stderr (section 3.2), so that the person knows what to run. The file of `--out` can then stay.
 - A signal while `p2p` waits for its input ends it with 4: `p2p: A signal stopped the command.`
 
 ### 1.8 Operations for the scheduler
@@ -142,10 +144,10 @@ A service does no periodic work by itself. A scheduler calls these operations at
 
   | Operation | 503 | 200 all the same |
   |---|---|---|
-  | `pull_bundle` | The look got no clear answer from the storage. The storage refused the key, or has no bundle at this place. The node refused the bundle, also because it is older than its own. The download was not complete. The save on the disk failed | The storage has the bundle that the node uses. The node refused a single policy, because it takes the bundle all the same |
+  | `pull_bundle` | The look got no clear answer from the storage. The storage refused the key, or has no bundle at this place. The node refused the bundle, also because it is older than its own. The download was not complete. The save on the disk failed, or it stopped for the next look (`storage-format.md`, section 9.3) | The storage has the bundle that the node uses. The node refused a single policy, because it takes the bundle all the same. The disk has little room (D20) |
   | `send_records` | As `records.md`, section 2.5, says | |
   | `compare_state` | The comparison was not possible, or its result is not "same". A save in `pending` could not be finished | This call finished the save in `pending` |
-  | `clean_storage` | The comparison before a batch is not "same", so it deletes nothing. A list or a deletion failed | |
+  | `clean_storage` | A list or a deletion failed | The comparison before a batch is not "same", so it deletes nothing |
   | `send_log` | As `records.md`, section 3.6, says | |
 
 - The scheduler does not need the answer. It makes the next call at the usual time, also after 503. If it ends a call early, the operation still goes on to its end.
@@ -341,8 +343,8 @@ Every host command follows these steps. The sections below only say what is diff
 
 1. Read the config. Take the lock.
 2. Read the root of the own part and the root of the bundle from the storage with GET, and remember both ETags.
-   - **"Missing" means only the answer 404 with the code `NoSuchKey`.** `NoSuchBucket`, 403, a timeout, and every other answer are not "missing". They end the command with 5. Reason: a wrong bucket or key would otherwise look like an empty storage.
-3. Read `root` and `pending` in the data folder.
+   - **"Missing" means only the answer 404 with the code `NoSuchKey`.** `NoSuchBucket`, 403, a timeout, and every other answer are not "missing". They end the command with 5: `p2p-m: The storage does not answer, refuses the key, or has no such bucket. Nothing changed. Check the storage, its keys, and the config file, and run the command again.` Reason: a wrong bucket or key would otherwise look like an empty storage.
+3. Read `root` and `pending` in the data folder. If step 2 or 3 fails for another reason than the storage or a full disk, such as a data folder that cannot be read, the command ends with 1: `p2p-m: The command could not do its work.`
 4. Refuse. Or load the policies of the state that stays, by the rule in step 5, show what is there, and ask (section 1.6). `init` has nothing to load.
 5. Build the new state. **Rule for a version that does not load:** the command loads the bundle with the code of a node. For each version that does not load, it writes one (1) line to stderr and goes on, because a node refuses only this version (FR-052). The lines are sorted by lock and then by number, and stand before the question of step 4: `p2p-m: Version 4 of the lock lock_b7x4t1n8 does not load. Nodes refuse this version.` `serve` also goes on with a version that its save does not add (`storage-format.md`, section 8.1), and writes a line of its log.
 6. Write in this order, with the same code as a save of `serve`:
@@ -368,7 +370,7 @@ The steps 6.1 to 6.6 are one (1) call of `Commit` (the interface `installation.H
 | `ErrDiskFull` | The disk of the host is full. Nothing changed | 1 | `p2p-m: The disk with the data folder is full. Nothing changed.` |
 | `ErrNotSaved` | A file could not be saved, or the storage refused the first root, for example with 301, 400, 401, 403, or a third 429 (`storage-format.md`, section 8.4). Nothing changed | 5 | `p2p-m: The new state could not be saved. Nothing changed. Check the storage, its keys, and the data folder, and run the command again.` |
 | `ErrBundleChanged` | The own part is saved, but someone else changed the root of the bundle | 6 | `take-over` and `put-back`: `p2p-m: Someone changed the bundle at the same time. Run the same command again.` `init` and `master-key`: `p2p-m: Someone changed the bundle at the same time. Run p2p-m take-over, and then p2p-m master-key.` |
-| `ErrOutcomeUnknown` | Every other end after the first root was sent, and before both roots are saved. This includes a refused second root | 6 | `take-over` and `put-back`: `p2p-m: It is not certain whether the new state is saved. Start p2p-m serve. It completes the command.` `init` and `master-key`: `p2p-m: It is not certain whether the new key is saved. Run p2p-m master-key to get a master key.` |
+| `ErrOutcomeUnknown` | Every other end after the first root was sent, and before both roots are saved. This includes a refused second root. If a save that changed nothing cannot take its `pending` back, it also ends with this error, and not with one of the rows above | 6 | `take-over` and `put-back`: `p2p-m: It is not certain whether the new state is saved. Start p2p-m serve. It completes the command.` `init` and `master-key`: `p2p-m: It is not certain whether the new key is saved. Run p2p-m master-key to get a master key.` |
 
 An old `pending` is a change that nobody got an answer for. `take-over` and `put-back` replace it with their own in step 6, and keep the lines of its record as `records.md` says. `serve` can therefore never complete it later. `master-key` completes it first, by the rule of FR-056.
 
@@ -413,7 +415,7 @@ The steps 4 to 6 are the first run of `compare_state`. The program does not begi
 **Stop:**
 
 - SIGTERM or SIGINT, also during the start: it takes no new connection at both ports, finishes the requests that run, and finishes the save that runs, also one that `compare_state` completes. `clean_storage` ends after its present batch. `send_log` ends after its present try, or after 5 seconds (`records.md`, section 5). The limit for all of this is 20 seconds. Then it ends with 0. Lines of the log of changes that `send_log` has not sent wait in the data folder.
-- Longer than 20 seconds, or a second signal: it ends with 1. A save that did not finish is in `pending`, and the next start completes it.
+- Longer than 20 seconds, or a second signal: it ends with 1. A save that did not finish is in `pending`, and the next start completes it. A client that stops in the middle of its body can hold the stop for all 20 seconds, and the code is then 1.
 - If a port stops working by itself, the whole program ends with 1. The last line of the log names this port. A panic in one (1) request does not end the program (`records.md`, section 5).
 - Give Kubernetes at least 30 seconds as `terminationGracePeriodSeconds`. Docker waits only 10 seconds by default: use `docker stop -t 30`, or `stop_grace_period: 30s` in a compose file.
 
@@ -453,7 +455,7 @@ After the `yes`, it does this:
 1. **It tests that the storage can refuse a write** (FR-049), in the place of the own part and in the place of the bundle. It writes `probe/<16 random characters>` with `If-None-Match: *`. After 1,100 ms it writes the same name again with the same condition, and must get 412. After another 1,100 ms it writes with `If-Match: "0"`, and must get 412. Then it deletes the object. A write that gets 429 or no clear answer is sent again as in `storage-format.md`, section 8.3. After five (5) sends without a clear answer, the command ends with 5. If the storage accepts a write that it must refuse, the command ends with 4: `p2p-m: This storage does not check conditions on a write, so p2p cannot use it.` A 412 for the first write of a new name counts as written only after an unclear send of the same write. Without one, the storage does not check conditions rightly, and the command ends with 4 and the same text. The wait is there because R2 takes only one (1) write each second for a name.
 2. It makes the ID of the installation, the master key, and the key for the check value of revisions.
 3. It saves the first state: no apps and no locks. The series is the time now in whole seconds since 1970, and the count is 1. Example: `1797926400-1`.
-4. **Only after the save** it writes the master key to stdout or into the file.
+4. **Only after the save** it writes the master key to stdout or into the file. Without `--out`, the last line on stderr is `The master key is on stdout. p2p-m never shows it again.`
 
 If the command cannot show the key after the save, it ends with 6 and says: `p2p-m: Run p2p-m master-key to get a master key.` After each 6, nobody knows the master key. The text says what to run (section 3.2). `master-key` completes the change in `pending`, if nobody else changed the storage, and makes a new key.
 
@@ -481,12 +483,12 @@ p2p-m master-key [--config <path>] [--out <path>]
 
 It makes a new master key and ends the old one at once (FR-047). It does not need the old one. Whoever controls the host can do this.
 
-1. If a root or `pending` has a higher `format` than this release knows, it ends with 4: `p2p-m: The stored state comes from a newer release. Update p2p-m.` Else it completes a change in `pending`, if nobody else changed the storage since (FR-056). If it cannot complete it, it ends with 6: `p2p-m: An earlier change is not complete. Run the command again.`
-2. It compares the copy with the storage. If they differ, it ends with 4: `p2p-m: The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back first.`
+1. If a root or `pending` has a higher `format` than this release knows, it ends with 4: `p2p-m: The stored state comes from a newer release. Update p2p-m.` Else it completes a change in `pending`, if nobody else changed the storage since (FR-056). If it cannot complete it, it ends with 6: `p2p-m: An earlier change is not complete. Run the command again.` If it completed the change, it writes `An earlier change is complete now.` to stderr, before its question. If `Nothing changed.` comes after this line, it speaks only about the new master key.
+2. It compares the copy with the storage. If both are empty, it ends with 4: `p2p-m: There is no installation yet. Run p2p-m init.` If they differ, it ends with 4: `p2p-m: The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back first.`
 3. It asks.
 4. It saves the SHA-256 of the new key in the own part, under the next number of the same series. The content of the bundle stays the same.
 5. Its record is `master_key_replaced` (FR-048). The record has no ID of a master key. `send_log` sends it after the next start of `serve`.
-6. **Only after the save** it writes the new key to stdout or into the file.
+6. **Only after the save** it writes the new key to stdout or into the file. With `--out`, stderr has two (2) lines in place of the one in the example: `The master key is new since bundle 1766390400-4713.` and `The master key is in /secure/master-key. p2p-m never shows it again.`
 
 After 6, the old key can have ended although nobody knows the new one. Do what the text says. Another call of `master-key` is safe any number of times.
 
@@ -523,7 +525,7 @@ FR-056 wants the command to show its numbers before the person says which number
 1. **Without `--highest-on-nodes`**, the command shows both sides, says what to do next, and ends with 4. It asks nothing and changes nothing. The code is not 0, so that a script does not take this for success.
 2. **With `--highest-on-nodes`**, it shows both sides again, asks, and acts.
 
-`--highest-on-nodes` is the highest `bundle` in the health checks of all nodes. It has the form `^[0-9]{1,16}-[0-9]{1,16}$`, such as `1766390400-4712`. Each of the two (2) numbers is at most 9007199254740991, and has no zero in front, except for `0` itself. Everything else is a usage error with code 2. If there is no node, or no node has a bundle, it is `0-0`, which is also what such a node shows.
+`--highest-on-nodes` is the highest `bundle` in the health checks of all nodes. It has the form `^[0-9]{1,16}-[0-9]{1,16}$`, such as `1766390400-4712`. Each of the two (2) numbers is at most 9007199254740991, and has no zero in front, except for `0` itself. Everything else is a usage error with code 2: `p2p-m: The value of --highest-on-nodes is wrong. It has the form of a bundle number, such as 1766390400-4712.` If the value is so high that no higher bundle number is possible, the command ends with 4: `p2p-m: No bundle number above the highest one is possible. Nothing changed. Check the value of --highest-on-nodes.` If there is no node, or no node has a bundle, it is `0-0`, which is also what such a node shows.
 
 #### What the command shows
 
@@ -539,21 +541,31 @@ It reads every file of the side that it keeps, and checks its SHA-256 and its si
 | `newer format` | The signature is right, but `format` is higher than this release knows | refuses | refuses | refuses |
 | `another installation` | The ID in the root is not the ID on the other side. For the storage, this counts also if the signature is wrong, as long as the ID can be read | refuses | refuses | refuses |
 
-- **`newer format` on any side, or in `pending`, stops both commands**, also if it is not the side that the command keeps. The text names no other command: `p2p-m: The stored state comes from a newer release. Update p2p-m.` Reason: the older release cannot say what it would replace, and the newer release goes on without help.
-- `take-over` can work with any other copy on the host, except one of another installation. To replace that one, a person moves the data folder away first.
-- **The root of the bundle counts too.** If it names another installation than the side that the command keeps, both commands refuse, also if its signature is wrong: `p2p-m: The place of the bundle belongs to another installation. Check bundle in the config file.` Reason: `bundle` and `own_part` are separate settings, and a wrong bucket would otherwise replace the bundle of others. Every other state of the bundle is no problem, because both commands make it again.
-- If a person has checked the bucket, and the root of another installation is there by mistake or by an attack, the person deletes this one object by hand, and runs the command again. No option does this.
+- **`newer format` on any side, in the bundle in the storage, or in `pending`, stops both commands**, also if it is not the side that the command keeps. The text names no other command: `p2p-m: The stored state comes from a newer release. Update p2p-m.` Reason: the older release cannot say what it would replace, and the newer release goes on without help.
+- `take-over` can work with any other copy on the host, except one of another installation. To replace that one, a person moves the data folder away first. If the two sides belong to two (2) installations, both commands refuse before they show the sides. If `take-over` finds an own part with a right signature, the text is `p2p-m: The copy on this host belongs to another installation. Check own_part in the config file, or move the data folder away first.` In every other case it is `p2p-m: The own part in the storage belongs to another installation. Check own_part in the config file.`
+- **The root of the bundle counts too.** If it names another installation than the side that the command keeps, both commands refuse, also if its signature is wrong: `p2p-m: The place of the bundle belongs to another installation. Check bundle in the config file.` Reason: `bundle` and `own_part` are separate settings, and a wrong bucket would otherwise replace the bundle of others. No other state of the bundle is a problem, except a newer format and a root longer than 1 MiB, because both commands make the bundle again.
+- If a person has checked the bucket, and the root of another installation is there by mistake or by an attack, the person deletes this one object by hand, and runs the command again. No option does this. The person does the same with a root in the storage that is longer than 1 MiB, because no command can replace it (`storage-format.md`, section 8.8).
 - "Refuses" is code 4. The text names the side and the state, such as `p2p-m: The own part in the storage is damaged. 3 files are missing or wrong. Run p2p-m put-back, or restore a backup.`
+- The end of this text names what can help, in this order:
+  1. `check check_keys in the config file`, if one of the two sides has a wrong signature
+  2. the first one of these that fits:
+     - `run p2p-m put-back` or `run p2p-m take-over`, if this other command can use its side
+     - `run p2p-m master-key`, if it can complete the change in `pending`, such as after an `init` that did not finish
+     - `run p2p-m init`, if nothing is there
+     - `move the data folder away and run p2p-m init`, if only an empty copy is there
+  3. `restore a backup`, always
+
+  Example: `p2p-m: The own part in the storage has a wrong signature. Check check_keys in the config file, run p2p-m put-back, or restore a backup.`
 
 #### What the new state is
 
-"Kept" is the number of the side that the command keeps. "Seen" is all numbers that the command knows: both sides, the bundle in the storage if its signature is right, `pending`, and `--highest-on-nodes`. Numbers compare by series first and then by count, as whole numbers and never as texts.
+"Kept" is the number of the side that the command keeps. "Seen" is all numbers that the command knows: each side and the bundle in the storage if its signature is right, `pending`, and `--highest-on-nodes`. Numbers compare by series first and then by count, as whole numbers and never as texts.
 
 | Part of the state | Rule | Example |
 |---|---|---|
 | Series | The highest of: the time now in whole seconds since 1970, and each seen series plus one (1). Reason: a node refuses a lower series, and the clock of the host can be wrong | seen `1766390400`, now `1797931200`, so `1797931200` |
 | Count | The kept count plus one (1). It does not start again at 1. Reason: entries note the count of their last change, and these notes stay comparable | kept `4698`, so `4699` |
-| Next version number of each lock | Plus one hundred (100) if any seen number is higher than the kept number. This includes a lock without a version. Else unchanged | next `3` becomes `103` |
+| Next version number of each lock | Plus one hundred (100) if any seen number is higher than the kept number, or if both sides have the same number, but not the same content. This includes a lock without a version. Else unchanged | next `3` becomes `103` |
 | Highest version number of each lock, in the bundle | Unchanged. Reason: nobody ever had the numbers that p2p-m skips | stays `2` |
 | Versions, data, apps, access, requests, shared policies | Exactly as in the kept state. All numbers of versions stay | |
 | Master key | The one of the kept state | After a restore, the key of that time works again. Always run `p2p-m master-key` then |
@@ -623,8 +635,10 @@ p2p-m put its copy into the storage. Start p2p-m serve now.
 1797931200-4711
 ```
 
-- `Lost` says `nothing` if no seen number is higher than the kept number. Else it has the four (4) lines above.
-- If `pending` holds a change, one more line comes after the two sides: `Not finished:              1766390400-4711, a change that nobody got an answer for`.
+- `Lost` says `nothing` if no seen number is higher than the kept number, and the two sides do not have the same number with other content. Else it has the four (4) lines above. It counts only numbers that p2p-m can prove.
+- If `pending` holds a change, one more line comes after the two sides: `Not finished:              1766390400-4711, a change that nobody got an answer for`. If the number cannot be read, because `pending` is damaged, the line has the word `damaged` in its place.
+- If both sides have the same number, but not the same content, the next line is `The two sides have the same number, but not the same content.`
+- If the side that goes away has a wrong signature, the next line is `The side with the wrong signature can hold newer changes, which are then lost. Check check_keys in the config file first.`
 
 Exit codes of both: 0, 1, 2, 4, 5, 6. After 6, the text says what to do (section 3.2). `p2p-m serve` can complete the command, because `pending` holds its new roots. If its health check says that the two sides differ, run the same command again.
 
@@ -633,7 +647,7 @@ Exit codes of both: 0, 1, 2, 4, 5, 6. After 6, the text says what to do (section
 1. Stop `serve`. Run the command without the option. Compare both numbers with every node.
 2. Read the dump of a node with a higher number before you go on: `curl --header @admin-header.txt https://node-1.example.com:8443/v1/bundle > dump.json`. The file `admin-header.txt` has the line `Authorization: Bearer <admin secret>`, so the secret is not an argument.
 3. Versions that someone published after the kept state are lost. Their teams publish them again, and name the new numbers in their code (FR-056). The current version of each lock is again the one of the kept state. The owner of each lock checks it (FR-064).
-4. After a restore, the old master key works again, and so does each app that someone deleted since the backup. Always run `p2p-m master-key` next, and then delete these apps again.
+4. After a restore, the old master key works again, and so does each app that someone deleted since the backup. Always run `p2p-m master-key` next, and then delete these apps again. Also run it after a `take-over` that follows an `init` with code 6, because nobody knows the master key then.
 5. A backup with an old signature needs the old key in `check_keys` (FR-057).
 6. Never run p2p-m on the old host again, or delete its data folder first. If it runs, it differs from the storage and refuses every request.
 
@@ -661,9 +675,9 @@ p2p-d [--config <path>]
 1. Read the config. A mistake ends it with 2, with the name of the setting and never its value.
 2. Read the certificate and its private key. If there is no pair that fits, end with 1 (FR-058).
 3. Take the lock on `<data_folder>/lock`, as in section 3.1. If another node has it, end with 1. A node that cannot write to its data folder starts without the lock, and is degraded (FR-051). It tries to take the lock before each later save, and saves nothing without it (`storage-format.md`, section 9.3). Then read the name of the host, and without `bundle.credentials_file` also the access of the host to the storage. If one of them cannot be read, end with 1 (`config.md`, section 9).
-4. Read the root of the saved bundle. Its signature must be right, except on a standalone node (FR-057). Reason: step 5 compares the bundle in the storage with the number and the installation of the saved one. Without this, a restart could take over an older bundle (FR-050, FR-051). If the root is missing or its signature is wrong, the node has no saved bundle, and step 5 compares only with the file `installation`.
+4. Read the root of the saved bundle. Its signature must be right, except on a standalone node (FR-057). Reason: step 5 compares the bundle in the storage with the number and the installation of the saved one. Without this, a restart could take over an older bundle (FR-050, FR-051). If the root is missing, if its signature is wrong, or if it names another installation than the file `installation`, the node has no saved bundle, and step 5 compares only with the file `installation`.
 5. Look for a newer bundle in the storage for a maximum of `start_wait`, which is 10 seconds by default (FR-053). This is the first run of `pull_bundle`. The start calls it itself. A standalone node leaves this out.
-   - `start_wait` ends this run. The node keeps the files that it downloaded completely, and the next call of `pull_bundle` goes on with the missing ones (`storage-format.md`, section 9.1). This call does not wait for `poll_interval`. Reason: a node with a long `poll_interval` would otherwise stay without its first bundle for this time.
+   - `start_wait` ends this run. The node keeps the files that it downloaded completely, and what it already built from them. The next call of `pull_bundle` goes on with the missing ones (`storage-format.md`, section 9.1). This call does not wait for `poll_interval`. Reason: a node with a long `poll_interval` would otherwise stay without its first bundle for this time.
 6. If step 5 gave no newer bundle, load the saved bundle with all its files. If a file is missing or wrong, the node reads this file from the storage in the time that is left of `start_wait` (`storage-format.md`, section 9.3). If that fails too, the node has no usable bundle. A standalone node reads nothing from a storage, so there a wrong file always has this result.
    - A node with storage then looks again with the next call of `pull_bundle`, reads the root without a condition, and also takes the bundle that has the same number and the same bytes as the saved root. It still refuses a lower number. Reason: the node would otherwise find nothing new, and stay without a bundle.
 7. Open the public port and the local port. If one (1) of them is in use, end with 1. `/health` answers from now on, and the node answers questions from the newest bundle that it has. Without a usable bundle, it is `not_ready` (`records.md`, section 7.2), and a question gets 503, case `0001-503-0c`.

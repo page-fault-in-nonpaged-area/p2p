@@ -293,7 +293,9 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 - **p2p-d ignores a query.** A body on an operation without one gets the usual answer, and then the service closes the connection.
 - **If no byte of the body arrives in time**, the answer is a plain 408 without a state code, because the HTTP library has no request to name. `config.md`, section 10, has the times.
 - **A request with both `Content-Length` and `Transfer-Encoding: chunked`** gets its answer, and then the service closes the connection. RFC 9112 asks for this.
-- **A mistake in the code of p2p outside a policy** (a panic) has no state code. The service cuts the connection without an answer, writes the line `A mistake in p2p.` into its log for people, and goes on. The request counts in `metrics.refused`, on a node only if it is a question. A request to the local port never counts (`records.md`, chapter 5). The guard then has no decision. A panic while a policy runs is `policy_failed` (`policy-file.md`, section 11).
+- **A request that names `Transfer-Encoding`, but has no chunked body,** gets a plain 400, and then the service closes the connection.
+- **A client with HTTP/1.0** gets a dump as the bare document. The closed connection is its end.
+- **A mistake in the code of p2p outside a policy** (a panic) has no state code. The service cuts the connection without an answer, writes the line `A mistake in p2p.` into its log for people, and goes on. The request counts in `metrics.refused`, on a node only if it is a question, and on p2p-m only if its time has not ended. A request to the local port never counts (`records.md`, chapter 5). The guard then has no decision. A panic while a policy runs is `policy_failed` (`policy-file.md`, section 11).
 
 | Step | Question | Answer if not |
 |---|---|---|
@@ -318,7 +320,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 - `pending` and `confirm` accept exactly `true` and `false`. Everything else is a mistake, also `1`, `True`, and an empty text.
 - An empty value of `after`, `lock`, `app`, or `copied_from` is a mistake. `copied_from` accepts the ID of a shared policy, the ID of an app, or the name of a built-in policy, such as `caller_listed/1`. Another form is a mistake.
 - `key` of `read_data` compares complete texts from the start of the key. Example: `?key=acme&key=42`. More texts than the contract has, or an empty text, fit no entry. The answer is `000h-200-01` with an empty list and the revision.
-- A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together.
+- A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together. A body of `change_data` also has a maximum of 1,000,000 entries and keys together.
 
 **The form of `publish_policy` and `share_policy`** is `multipart/form-data`. Another content type is a mistake, and so is everything that this table calls a mistake.
 
@@ -332,7 +334,7 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 | `shared_policy` | The form of an ID of a shared policy. An ID that p2p-m does not know is `000f-404-0c`. |
 | `copy_data` | Exactly `true` or `false`. A missing part counts as `false`. |
 | Content type and file name of a part | p2p-m ignores both, for every part (FR-036). |
-| `file` | p2p-m keeps every byte. More than 262,144 bytes or wrong UTF-8 is no mistake in the form. It is `check_failed`. Only the maximum of the whole body comes first. |
+| `file` | p2p-m keeps every byte. More than 262,144 bytes, wrong UTF-8, or a zero byte is no mistake in the form. It is `check_failed`. Only the maximum of the whole body comes first. |
 | `contract` | JSON. `data-model.md`, section 9, says which mistakes are `bad_request` and which are `check_failed`. |
 
 Example: a form with `description`, `built_in=caller_listed/1`, and `copy_data=yes` gets `000f-400-00`.

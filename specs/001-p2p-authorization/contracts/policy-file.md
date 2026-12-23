@@ -38,8 +38,9 @@ def evaluate(input, data):
 Rules for the text of the file:
 
 - It is UTF-8 without a byte order mark. Reason: a dump carries the file as JSON text, and every byte must survive (FR-035).
+- It has no zero byte (NUL). Reason: the parser of starlark-go ends the file there, so a person would read code that never runs.
 - It has 1 to 262,144 bytes (256 KiB) **(proposed)**. The space of the owner limits it too (FR-030).
-- It has a maximum of 100,000 parts **(proposed)**. A part is one (1) node that `syntax.Walk` of starlark-go visits.
+- It has a maximum of 100,000 parts **(proposed)**. A part is one (1) node that `syntax.Walk` of starlark-go visits. A name inside of nested functions counts one (1) part more for each function around it after the first. Reason: starlark-go keeps such a name for each of these functions.
 - The parser of starlark-go limits how deep brackets and blocks are nested. It counts several levels for each bracket. About 75 brackets or 988 blocks inside each other are possible.
 - p2p keeps every byte, also comments and line ends. It never formats a file.
 
@@ -238,21 +239,22 @@ A policy can define its own function or variable with any of these names, also w
 |---|---|
 | `n(x)` | Number of items of a list, tuple, dict, range, table, or facts. For `codepoints()` and similar, the number of bytes of the text. |
 | `t(x)` | One (1) for each started 64 bytes of a text. `t("")` is 0. |
-| `w(x)` | Weight. A text weighs the larger of 1 and `t(x)`. A list, tuple, or dict weighs 1 plus the weight of all keys and values in it. Anything else weighs 1. A value that is there two (2) times counts two (2) times. |
+| `w(x)` | Weight. A text weighs the larger of 1 and `t(x)`. A list, tuple, or dict weighs 1 plus the weight of all keys and values in it. A function of the policy weighs as its name does. Anything else weighs 1. A value that is there two (2) times counts two (2) times. |
 | `r(x)` | Estimate, in bytes, of the text that `repr(x)` gives. Text: 4 times its length, plus 2. `int`: its bits divided by 3, rounded down, plus 2. List or tuple: 3, plus 8 for each item, plus `r` of each item. Dict: 2, plus 16 for each entry, plus `r` of each key and value. Anything else: 64. |
 
 - **Steps:** every call and every guard costs the ten (10) steps of starlark-go. A function of the policy costs ten (10) more at its start. The call of `evaluate` by p2p costs ten (10) steps in all. A turn of a loop or a comprehension costs ten (10), because starlark-go counts ten (10) steps for each jump back. A turn that ends with `break` or `return` costs 0. `and`, `or`, and a conditional expression cost 0 or 10 more, as starlark-go counts. The tables below give what comes on top. Each row for an operator is one (1) guard. A method is two (2) calls, one (1) for the read of its name and one (1) for the method.
 - **Memory:** the number of bytes that an operation builds. p2p adds all of them up, and never subtracts. This limits what a decision builds in total, not what it holds at one time.
-- A guard checks the types first, then the memory, then the steps, and then does the work. A wrong type is thus `policy_failed`, also if the cost would be too high. If an operation passes both limits, the answer names the memory.
+- A guard checks the types first, then the memory, then the steps, and then does the work. A wrong type is thus `policy_failed`, also if the cost would be too high. This is about the types of the arguments, and not about what lies inside of them. If an operation passes both limits, the answer names the memory.
 - For `%`, `format`, `repr`, `str`, and `fail`, nobody knows the size of the result before the work. The guard first checks that the estimate with `r` fits into the memory that is left. After the work, it adds the real size and not the estimate. The steps always follow the estimate.
 - The bytes are those that stay. While a list or a dict grows, Go can allocate about two (2) times as much. In a measurement, a dict with 1,000 entries allocated 253 bytes for each entry in total, and a list with 10,000 calls of `append` 67 bytes for each item.
 - `y[x] = v` on a dict costs 128 bytes only for an entry that starlark-go gives new memory. `setdefault`, `update`, and `|=` cost 128 bytes for each new entry. This is on purpose, because their guard counts before the call.
 - A walk to find `w(x)` or `r(x)` stops as soon as it passes the limit.
 - Such a walk goes down a maximum of 100,000 levels, or one quarter (1/4) of the limit of steps if that is less. A value that is deeper counts as endless, and reaches the limit. Reason: a list can contain itself.
 - `r(x)` can be too low, because the name of a function can be longer than 64 bytes. While the engine writes a text, it therefore stops as soon as the real text is larger than the memory that is left.
-- **Large code costs more**, because starlark-go does some work for it that it does not count. A "part" is the same as in stage 3 of section 8.
+- **Large code costs more**, because starlark-go does some work for it that it does not count. A "part" here is one (1) node that `syntax.Walk` visits. A name in nested functions counts no more than another part.
   - The body of a function or of a loop, or a comprehension, with more than five hundred (500) parts costs one (1) step more for each full fifty (50) parts, at each call and at each turn.
   - A function with more than thirty-two (32) parameters costs one (1) step more for each parameter, at each call.
+  - In a file with more than five hundred (500) functions, each call of a function of the policy costs one (1) step more for each full fifty (50) functions. A `lambda` counts as a function too.
 - For the smaller of two (2) weights, the guard moves both walks forward together, and stops as soon as it knows the smaller one. Reason: a comparison of a large value with a small one costs few steps, so it must also be little work.
 - All costs in this section are **(proposed)**.
 
@@ -326,6 +328,7 @@ A policy can define its own function or variable with any of these names, also w
 - The bits of a number are the length of its binary form. Example: 1,000 items have ten (10) bits.
 - Each call of the function in `key` costs ten (10) steps, plus the steps of this function.
 - `int` with a text accepts a maximum of 308 digits. A longer text is `limit_reached`.
+- A range whose length does not fit into 64 bits fails. A slice of a range whose step does not fit into 64 bits fails too.
 - `fail(...)` ends the policy with `policy_failed`. Its text reaches neither the app nor the record.
 - The constants are `None`, `True`, and `False`.
 
@@ -370,9 +373,9 @@ They can come later without breaking a policy. The other way round is not possib
 
 p2p-m, p2p-d, and the command `p2p check` use the same code for this. It is the engine in `internal/p2p-d/adapters/repos/v1/engine` of the repository `p2p-d`. p2p-m uses its tracked copy of this code in `third_party/p2p-d/`. All of them run these stages in order. The first stage that finds a problem ends the check. The stages 1, 2, 3, and 5 give one (1) problem. Stage 4 gives all of them, sorted by line, then by column, then by text, with a maximum of one hundred (100).
 
-These stages give only the texts about the policy. The texts about the contract come after them, also if a stage found a problem. A load has another order (`data-model.md`, section 16). Together they are a maximum of one hundred (100) (`data-model.md`, sections 9 and 11).
+These stages give only the texts about the policy. The texts about the contract come after them, also if a stage found a problem. A load and a refused version of a bundle have another order (`data-model.md`, sections 11 and 16). Together they are a maximum of one hundred (100) (`data-model.md`, sections 9 and 11).
 
-1. **Bytes:** not empty, size, UTF-8, no byte order mark.
+1. **Bytes:** not empty, size, UTF-8, no zero byte, no byte order mark.
 2. **Parsing.** Only the parser of starlark-go.
 3. **Number of parts.**
 4. **Rules on the syntax tree:** `load`, names, attributes, `FACTS`, `DATA`, `evaluate`, and the names in the contract. If the contract has a mistake of its own, p2p leaves out the comparison with it.
@@ -396,6 +399,7 @@ These stages give only the texts about the policy. The texts about the contract 
 | `The file is empty.` | zero (0) bytes | 1 |
 | `The file has more than 262,144 bytes.` | | 1 |
 | `The file is not valid UTF-8.` | | of the first wrong byte |
+| `The file has a zero byte.` | | of the first zero byte |
 | `The file begins with a byte order mark.` | | 1 |
 | `The file ends too early.` | the parser stops on a line after the last line that has text | of the parser |
 | `The code is not valid Starlark: <text>.` | every other mistake from the parser or the resolver of starlark-go. `<text>` is theirs and can change with an upgrade. p2p cuts it after 1,000 bytes. | theirs |
@@ -448,7 +452,7 @@ A busy node must reach the same verdict as p2p-m. Loading therefore never looks 
 - Reason for the memory: a node keeps the result of loading as long as the policy exists. With a fixed limit of some MiB, many tiny files could fill the memory of every node. The number 64 does not let in every list of small literal dicts. Measured: `{"a": 0}, ` two thousand (2,000) times loads. `{"a":0},` without a space five hundred (500) times does not load, and neither do 24 times `{},`.
 - After the top level has run, p2p walks through all its values before it freezes them. This walk costs `w(x)` steps for each global value, from the same limit. Here a function also weighs its default values and the variables that it holds, and a bound method weighs its value, because starlark-go freezes these too. Reason: starlark-go freezes a value again for each place where it is, so nested shared tuples would take forever.
 - Without a limit of time, every built-in function must have its guard. One (1) function without a guard can stop a node.
-- **Keys that land in the same place cost more while a file loads.** This applies to a dict with more than sixty-four (64) entries, in which more than thirty-two (32) keys have the same low sixteen (16) bits of their hash. A search for such a key then costs one (1) step more for each of these keys. In the walk before the freezing, such a group costs the square of its size. Reason: a file can choose numbers as keys so that each search looks at all of them. One such file loaded for more than one hundred (100) seconds. In a decision, the limit of time ends such work.
+- **Keys that land in the same place cost more while a file loads.** This applies to a dict with more than sixty-four (64) entries, in which more than thirty-two (32) keys have the same low sixteen (16) bits of their hash. A search for such a key then costs one (1) step more for each of these keys. In the walk before the freezing, such a group costs the square of its size. Reason: a file can choose numbers as keys so that each search looks at all of them. One such file loaded for more than one hundred (100) seconds. In a decision, the limit of time ends such work. For a text and for the name of a function, p2p counts with a fixed hash (FNV-1a with 32 bits), and not with the one of starlark-go. That one differs from process to process, and every node must reach the same verdict.
 - p2p compiles equal files one (1) time (FR-063). It checks `DATA` against the contract for each version, because equal files can have different contracts.
 - No later release can lower these limits or raise a cost of section 7, because a stored version must still load (FR-053). A higher limit or a lower cost is also a risk: a newer p2p-m would accept a file that an older node refuses. All nodes must therefore have the new value one (1) release before p2p-m uses it.
 

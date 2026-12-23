@@ -381,7 +381,7 @@ The lines are thus durably on the disk before the change counts. The save never 
 
 A root without a change has no `.open` file. Example: the root that p2p-m writes again after a new signing key.
 
-If step 2 or 3 fails, nothing was saved. The save deletes its own `pending` if it is there, or puts the old one back, syncs the folder, and then deletes its own `.open` file. The requests get 503 `not_ready`, and p2p-m is not ready (chapter 7.3).
+If step 2 or 3 fails, nothing was saved. The save deletes its own `pending` if it is there, or puts the old one back, syncs the folder, and then deletes its own `.open` file. The requests get 503 `not_ready`, and p2p-m is not ready (chapter 7.3). If the save cannot take `pending` back, the `.open` file stays, and the answer is 504 (`storage-format.md`, section 8.4).
 
 **Only the save itself and the first comparison after the start of p2p-m delete an `.open` file.** A command on the host counts as a save here. During a running save, an `.open` file without `pending` is right. p2p-m applies the rows with `pending` in the first comparison after its start, and in later work that has the turn (`storage-format.md`, section 8.1). `send_log` needs no turn. It touches only `.ready` files.
 
@@ -398,7 +398,9 @@ If step 2 or 3 fails, nothing was saved. The save deletes its own `pending` if i
   - If the root whose content the command keeps has the SHA-256 of the old `.open` file, the lines stay as they are.
   - If not, each of these lines gets `"unsure":true` as its last field. The requests got `outcome_unknown`, so nobody knows more.
   - The old `.open` file stays until step 5 of the command. If the command stops before and puts the old `pending` back, it does this first, and then deletes its own `.open` file.
-- If the save knows that the storage did not take the root of the own part (case "refused" in `storage-format.md`, section 8.4), it answers every request in it with 503. Before that, it deletes `pending`, syncs the folder, and only then deletes the `.open` file. In the other order, a crash in between leaves a `pending` that the next start completes without a record.
+  - If the old `pending` is longer than 3 MiB or has a wrong form, the command does not know which `.open` file belongs to it. It then copies no lines, and the next start deletes this `.open` file. If `pending` counts as damaged for another reason (`storage-format.md`, section 8.2), the command copies its lines as above.
+  - The command puts the old `pending` back with the same bytes, also if it was damaged. Only one longer than 3 MiB does not come back.
+- If the save knows that the storage did not take the root of the own part (case "refused" in `storage-format.md`, section 8.4), it answers every request in it with 503. Before that, it deletes `pending`, syncs the folder, and only then deletes the `.open` file. In the other order, a crash in between leaves a `pending` that the next start completes without a record. If the save cannot take `pending` back, the `.open` file stays too, and the answer is 504.
 - After a 504, `pending` and the `.open` file both stay.
 - If both roots are saved, and only step 5 or the deletion of `pending` fails, the answer is a success (`storage-format.md`, section 8.1). `pending` stays, and `compare_state` finishes these steps later. The record is not lost.
 - The folder has no size limit of its own. If the disk is full, p2p-m accepts no change.
@@ -416,7 +418,8 @@ The command `send_log` sends the `.ready` files to the place in the setting `cha
 - It never gives up a line, and never counts a record as lost.
 - With the lock, it also works while p2p-m is not ready, because these changes are already saved.
 - After a crash or a restart, it sends a file again from its beginning. A receiver can thus get a line two times, and never zero times.
-- M9 (chapter 7.3) takes the age of a file from the field `time` of its first line. It needs no other clock, also after a restart.
+- M9 (chapter 7.3) takes the age of a file from the field `time` of its first line. It needs no other clock, also after a restart. A file that cannot be read, or whose first line has no time, counts as very old, so M9 shows at once.
+- If someone deletes a `.ready` file that waits, the call ends with 503 and writes the line about a file of the log of changes (chapter 6.3). The next call goes on with the next file.
 
 ## 4. Where records go
 
@@ -450,7 +453,7 @@ Both settings take exactly these three forms.
 | Rotation | The file stays open between calls. At the start of each call, compare the file at the path with the open file. If it is another one or gone, close and open again. p2p never renames, shortens, or deletes the file. |
 | Half a line after a crash | When a program opens a file that is not empty and does not end with `\n`, it first writes `\n`. A reader skips a line that is not valid JSON. |
 | Sync of decision records | None. A power failure can cost the last seconds. |
-| Sync of the log of changes in a file | It must be a regular file, because only such a file can be synced (`config.md`, section 9). After all bytes of each batch. If the sync fails, the call ends. The next call writes every line again that no sync covered. A line can thus come two times. |
+| Sync of the log of changes in a file | The path in `change_log` must name a regular file or a new file, because only a regular file can be synced (`config.md`, section 9). `send_log` refuses everything else at this path, also while p2p-m runs. After all bytes of each batch. If the sync fails, the call ends. The next call writes every line again that no sync covered. A line can thus come two times. |
 | Closed pipe | Both programs ignore the signal SIGPIPE. Without this, Go ends the program when the reader of stdout goes away. |
 | Error | The call ends. The next call tries again (4.4). |
 
@@ -461,10 +464,10 @@ Both settings take exactly these three forms.
 | Request | `POST` to exactly this address, `Content-Type: application/x-ndjson`, with `Content-Length`, no compression. The body is the batch. |
 | `User-Agent` | `p2p-d/<release>` or `p2p-m/<release>` |
 | Certificate | Checked against the roots of the host. `SSL_CERT_FILE` and `SSL_CERT_DIR` can name other places for them (`config.md`, section 1). No setting turns this off (FR-020). |
-| Accepted | Any status from 200 to 299. The status alone decides. The call reads at most 64 KiB of the answer and ignores it, also if the answer breaks off. |
+| Accepted | Any status from 200 to 299 that comes before the try has ended. The status alone decides. The call reads at most 64 KiB of the answer and ignores it, also if the answer breaks off. |
 | Redirect | Not followed. It counts as an error. |
 | Proxy | None (`config.md`, section 1). |
-| Time limit | 10 seconds for one try, from the start of the connection to the end of the answer. After the status, the limit only ends the reading. |
+| Time limit | 10 seconds for one try, from the start of the connection to the end of the answer. After the status, the limit only ends the reading. A status that comes after the limit, or after a stop of the call, does not count. The lines wait and are sent again. |
 | Next try after an error | It begins with the same line, but the batch can have another length. The receiver can thus get a line two times. |
 
 ### 4.4 What happens after an error
@@ -501,7 +504,7 @@ The first row that fits counts.
 | The scheduler stops calling | Decisions go on. Records wait in memory, and are lost when the buffer is full. The node looks for no newer bundle. It is degraded after 60 seconds (D27). | Changes go on. Records wait on the disk. No file leaves the storage. The regular comparison comes only with a request: when the last one began more than two times `compare_interval` ago, the next request to the public port makes it (`storage-format.md`, section 8.5). Until then, a p2p-m that is not ready stays not ready. p2p-m has the text M20 after 60 seconds. |
 | A port stops working by itself | The program does the steps of an ordinary stop, with the same limits. A node thus sends its last records. Then it writes the log line "A port stopped by itself." as its last line, and ends with 1 (`commands.md`). | same |
 | Crash or power failure | Everything in memory is lost, usually the last second. Nobody counts it. | Nothing is lost. A line can come two times. |
-| A mistake in p2p: a panic in a request, outside of a policy run | The node cuts the connection without an answer, and goes on. It writes the log line "A mistake in p2p.", and a question counts in `refused`. There is no state code and no record, except for a record that the command had already offered (chapter 2). The guard then has no decision. | p2p-m cuts the connection without an answer, and goes on. It writes the same line, and the request counts in `metrics.refused`. If the save already took the change of this request, the change keeps its record. |
+| A mistake in p2p: a panic in a request, outside of a policy run | The node cuts the connection without an answer, and goes on. It writes the log line "A mistake in p2p.", and a question counts in `refused`. There is no state code and no record, except for a record that the command had already offered (chapter 2). The guard then has no decision. | p2p-m cuts the connection without an answer, and goes on. It writes the same line, and the request counts in `metrics.refused`, except after its time ended (chapter 7.3). If the save already took the change of this request, the change keeps its record. |
 | The same in a request that leads a save, outside of the check of one single change | - | Only this request loses its connection. Every other request of this save gets 503 `not_ready` if the save has not begun to write `pending`, and 504 `outcome_unknown` after that. The next waiting work then gets the turn (`storage-format.md`, section 8.1). |
 | The same in an operation of the local port | The program cuts the connection, writes the same line, and goes on. Nothing counts. The next call works. | same |
 | The same in a call that the program makes itself, at its start or its stop | The program writes the same line, treats the call as failed, and goes on with its start or its stop. After the first `pull_bundle`, the scheduler's next call does the work again. | p2p-m makes no such call. |
@@ -556,6 +559,7 @@ A question whose answer never arrived can still have a record. An answer without
 | WARN | A policy does not load. | `lock`, `version`, and `line`. `line` is the number in the first text of `snapshot.Refused.Problems` that begins with `Line `. Without such a text, it is left out | both |
 | WARN | The receiver of the records does not accept them. | `cause`, `status`, `waiting` | both |
 | WARN | A file of the log of changes cannot be read or deleted. | `cause` | p2p-m |
+| WARN | The cleaning of a storage failed. | `storage`, `cause` | p2p-m |
 | WARN | Records are lost. | `lost` since the last such line, at most one line in 10 seconds | p2p-d |
 | INFO | The receiver of the records accepts them again. | `lost` or `waiting` | both |
 | INFO | A file with a secret was read again. | `setting` | both |
@@ -575,7 +579,8 @@ A question whose answer never arrived can still have a record. An answer without
 - "The receiver does not accept" comes at the first failed try, and at most once every minute, also if the receiver came back in between. "The receiver accepts again" comes only after such a line. The line about a file of the log of changes follows the same rule.
 - "Records are lost" comes from `send_records`, also from a call that finds another one at work. It thus also comes while a call hangs.
 - `setting` is the name of a setting, such as `bundle.credentials_file`.
-- "A request ended" has no `state` if the answer has no state code: `GET /health`, an unknown path or method, a request that a mistake in p2p ended, and a request of p2p-m that got no answer, because its client went away or its time ended. `operation` is left out for an unknown path or method.
+- `storage` is `bundle` or `own_part`. A call of `clean_storage` writes this line one time for each storage in which a list or a deletion failed.
+- "A request ended" has no `state` if the answer has no state code: `GET /health`, an unknown path or method, a request that a mistake in p2p ended, and a request of p2p-m that got no answer, because its time ended. A request whose client went away can have a `state`, because the HTTP library does not tell p2p-m about it. `operation` is left out for an unknown path or method.
 
 In each program, one place in the code holds all of this. It knows every line and every attribute of the table.
 
@@ -613,7 +618,7 @@ In each program, one place in the code holds all of this. It knows every line an
 |---|---|---|---|
 | D1 | `The node is starting, and looks for a bundle.` | The first look read a root that the node can take, but `start_wait` ended it (10 seconds by default, FR-053) before the first download was complete. The calls of `pull_bundle` go on with this download, and the node has no usable saved bundle. Also if a mistake in p2p ended the first look. | when this download is complete or fails |
 | D2 | `The node has no saved bundle, and it cannot read a bundle from the storage.` | After the first look, if no saved bundle is there, and D1 does not apply. | with the first usable bundle |
-| D3 | `The saved bundle is damaged, and the node cannot read a bundle from the storage.` | After the first look, if a saved bundle is there, but its signature or a file is wrong, and D1 does not apply. | same |
+| D3 | `The saved bundle is damaged, and the node cannot read a bundle from the storage.` | After the first look, if a saved bundle is there, but its signature or a file is wrong, or it belongs to another installation than the file `installation` names, and D1 does not apply. | same |
 | D4 | `The node has no bundle. Load one.` | A standalone node without a saved bundle. | with the first load |
 | D5 | `The saved bundle is damaged. Load a bundle.` | A standalone node whose saved bundle is damaged. | same |
 
@@ -629,7 +634,7 @@ In each program, one place in the code holds all of this. It knows every line an
 | D11 | `The node refused a bundle, because it is older than its own.` | FR-050: an earlier series, or a lower count in the same series. | same |
 | D12 | `The node refused a bundle, because it has the number of its own bundle, but other content.` | FR-050 | same |
 | D13 | `The node refused a bundle, because this release cannot read it.` | The format version is unknown, or the content has a wrong form. | same |
-| D14 | `The node refused a bundle, because a part of it is missing or damaged.` | A file is missing after one new read of the root, or its SHA-256 or size is wrong. | same |
+| D14 | `The node refused a bundle, because a part of it is missing or damaged.` | A file is missing or refused (404 or 403) after one new read of the root, or its SHA-256 or size is wrong. | same |
 | D15 | `The node cannot load one (1) policy.` or `The node cannot load <n> policies.` | A version in the bundle in use has no program (FR-052). `<n>` is the number of versions, such as 12. | All versions load. |
 | D16 | `The node cannot save its bundle, because the disk is full.` | Saving failed with "no space" or "over quota". | A bundle is saved. |
 | D17 | `The node cannot save its bundle.` | Saving failed for another reason. Or the node does not hold the lock on its data folder, because it cannot write there, or because another process holds the lock (`storage-format.md`, section 9.3). | same |
@@ -689,7 +694,7 @@ In each program, one place in the code holds all of this. It knows every line an
 | `metrics.apps`, `metrics.locks` | All of them, also locks without a policy or an owner. |
 | `metrics.bundle_bytes` | Size of the root of the bundle and of every file under it, each file once. The limit for the whole bundle uses the same number (FR-030). |
 | `metrics.changes` | Chapter 3. |
-| `metrics.refused` | Requests that got an error, except `outcome_unknown`, and requests that a mistake in p2p ended (chapter 5). Each request counts at most one time. `GET /health`, an unknown path or method, a request that gets a plain 400, 408, or 431, an operation of the local port, and a request that got no answer, because its client went away or its time ended, do not count. |
+| `metrics.refused` | Requests that got an error, except `outcome_unknown`, and requests that a mistake in p2p ended (chapter 5). Each request counts at most one time. `GET /health`, an unknown path or method, a request that gets a plain 400, 408, or 431, an operation of the local port, and a request that got no answer or a late one, because its time ended, do not count. A mistake in p2p after this time does not count either. A request whose client went away can count, because the HTTP library does not tell p2p-m about it. |
 
 **Texts with the status `not_ready`.** p2p-m refuses every request (FR-056).
 

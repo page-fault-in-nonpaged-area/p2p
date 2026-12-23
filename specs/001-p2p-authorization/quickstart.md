@@ -1059,7 +1059,7 @@ revision c1 $L4 2; change p2pm-000i-200-01 c1 $L4 2 '{"remove": [["acme", "44"]]
 wait_node "$N1"; ask false c1 "$N1" $L4 2 44 "$ACME"; health healthy "$N1"
 ```
 
-After `take-over` or `put-back`, each bundle has a new series. The count goes on, and never starts again. Example: after `1766390400-4711` comes `1797931200-4712`. If a node or the other side had a higher number than the kept state, the next version of each lock skips one hundred (100) numbers.
+After `take-over` or `put-back`, each bundle has a new series. The count goes on, and never starts again. Example: after `1766390400-4711` comes `1797931200-4712`. If a node or the other side had a higher number than the kept state, or the same number with other content, the next version of each lock skips one hundred (100) numbers.
 
 ### 11.2 Only with injected answers
 

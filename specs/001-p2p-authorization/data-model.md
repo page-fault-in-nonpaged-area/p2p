@@ -272,9 +272,9 @@ One (1) Starlark file. Its name is the SHA-256 of its bytes. Equal files exist o
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `PolicyFile.bytes` | bytes | 1 to 262,144 bytes. UTF-8 without a byte order mark. p2p keeps every byte | policy 1 (FR-035) |
+| `PolicyFile.bytes` | bytes | 1 to 262,144 bytes. UTF-8 without a zero byte and without a byte order mark. p2p keeps every byte | policy 1 (FR-035) |
 | `PolicyFile.sha256` | digest | Of exactly these bytes. It is the name of the file | storage 1.1 (FR-063) |
-| `PolicyFile.nodes` | number | Computed. A maximum of 100,000 nodes of the syntax tree | policy 1 |
+| `PolicyFile.nodes` | number | Computed. The number of parts, a maximum of 100,000. A part is a node of the syntax tree, and some names count more | policy 1 |
 | `PolicyFile.imports` | number | Always 0. No `load` anywhere | policy 1 and 8 (FR-009) |
 | `PolicyFile.facts` | literal | `FACTS`, exactly one (1) time, a maximum of 64 facts. It can be `{}` | policy 2 (FR-007) |
 | `PolicyFile.data` | literal | `DATA`. A list of names. Together with the contract, it names exactly the same data sets | policy 3 (FR-007) |
@@ -443,6 +443,7 @@ No event leads from "filled" back to "not filled".
 
 - One (1) answer has a maximum of 100 texts. p2p leaves out the ones after them, without a note. Whoever makes the list cuts it: the check of a policy for `publish_policy`, `share_policy`, and `p2p check`, the command `change_data`, and the load of a document. `contract.Read` and `CheckEntry` stop after 100 texts. This changes no answer, because every caller cuts its list in the same order. Reason: a request of 1 KB could otherwise fill the memory.
 - `publish_policy`, `share_policy`, and `p2p check` give first the texts about the policy (`policy-file.md`, section 8), and then those about the contract. If the contract has a mistake of its own, p2p does not compare it with `DATA`.
+- If a node or p2p-m refuses a version of a bundle (FR-052), the texts about it have this order: the contract, the data, and then the policy.
 - p2p cuts a name or a key from a request after 64 characters. This also counts for each single name inside `<path>`. p2p cuts first, and then escapes the name for the JSON Pointer. It never cuts an ID. Whoever puts a text into an answer calls `credential.Hide` on the complete text. The Go package `contract` cannot do this, because it does not import `credential`.
 - The number `<n>` stands in digits.
 
@@ -453,7 +454,7 @@ No event leads from "filled" back to "not filled".
 | `Version <number> has no entries after this change.` | the new number is 0 |
 | `Version <number> has less than half of its entries after this change.` | everything else that needs `confirm` (section 10) |
 
-The number of entries and the size of one entry have no limit of their own. The space of the owners limits them (FR-030).
+The number of entries in a data set and the size of one entry have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together (section 16).
 
 Example of an entry in the own part: `[["acme","42"],["billing-admin"],4711]`. In the bundle: `[["acme","42"],["billing-admin"]]`.
 
@@ -576,6 +577,8 @@ Everything that a node needs to decide. It exists in two (2) forms: files in the
 
 A bundle holds nothing that works as a credential (FR-019).
 
+A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes of a policy that are not valid UTF-8. Only a bundle from a wrong program has this. Such a dump does not give the same bundle back, and a node refuses to load one with `null`.
+
 **Texts for a wrong document**, the items of `details` in `0003-422-05`. The table has only the mistakes that no other table has:
 
 | Text | When |
@@ -649,7 +652,7 @@ A bundle holds nothing that works as a credential (FR-019).
 | `set_current_version` with `null`, and no version was current | `No version was current. Nothing changed.` |
 | `change_data` with more than one (1) key that no version has | the text for one (1) key, with the first of these keys |
 
-**Messages of p2p-m for a wrong request** (`400-00`, and `400-02` where the table says so). Each is the complete `message`, and only the first mistake counts, in the order of this table. In a body, the mistakes that `strictjson.Decode` finds come first, and then the fields, each one missing or wrong, in the order of the API file. p2p-m never repeats a name or a value that it does not know. The domain package `form` holds all of these texts, and `metadata` the last group.
+**Messages of p2p-m for a wrong request** (`400-00`, and `400-02` where the table says so). Each is the complete `message`, and only the first mistake counts, in the order of this table. In a body, the mistakes that `strictjson.Decode` finds come first, and then the fields, each one missing or wrong, in the order of the API file. The two (2) forms have an order of their own after the row "The body as a form": the sources and `built_in`, then the contract, and then all other parts, also `shared_policy` and `copy_data`. p2p-m never repeats a name or a value that it does not know. The domain package `form` holds all of these texts, and `metadata` the last group.
 
 | What is wrong | `message` |
 |---|---|
@@ -664,8 +667,9 @@ A bundle holds nothing that works as a credential (FR-019).
 | `key` of a change in `metadata` | `The parameter key is missing.`, `The parameter key has a wrong form.` |
 | The body is too long | `The body is larger than 1 MiB.`, with the limit of the operation |
 | The body ends too early, or did not arrive in time | `The body is not complete.` |
+| More than 1,000,000 entries and keys together in the body of `change_data`. p2p-m counts them before it decodes the body | `The body has more than 1,000,000 entries and keys.` |
 | The body as JSON | `The body is not valid JSON.`, `The body has a field that p2p-m does not know.`, `The body has a field two (2) times.`, `The body has a wrong form.` |
-| The body as a form | `The body is not a form of the type multipart/form-data.`, `The form has a part that p2p-m does not know.`, `The form has the part description two (2) times.` |
+| The body as a form. A body that arrived completely, but does not end with the last boundary of the form, gets the first text | `The body is not a form of the type multipart/form-data.`, `The form has a part that p2p-m does not know.`, `The form has the part description two (2) times.` |
 | The sources of `publish_policy` | `The policy is missing. Send file with contract, or built_in, or shared_policy.`, `The form has more than one (1) policy. Send file with contract, or built_in, or shared_policy.`, `The file is missing.`, `The contract is missing.` |
 | `built_in` | `p2p-m does not know this built-in policy.` |
 | The form of a contract (section 9) | `The contract is not valid JSON.`, `The contract has a field that p2p-m does not know.`, `The contract has a field two (2) times.`, `The contract has a wrong form.` |
@@ -683,7 +687,7 @@ A bundle holds nothing that works as a credential (FR-019).
 
 - The first text about the policy is the one about `load`: `The policy has an import.`
 - Any other text about the policy: `The policy does not load.`
-- Only the contract has mistakes: the fixed text of the state code, `The policy has a mistake or an import, or the contract has a mistake.`
+- Only the contract has mistakes: the fixed text of the state code, `The policy or its contract has a mistake.`
 
 **Transitions of the number**
 
@@ -887,11 +891,11 @@ A line has a maximum of 256 KiB, except for one (1) key that is longer alone.
 |---|---|---|
 | does not exist | a save builds a root with the change | `.open` file on the disk of p2p-m |
 | `.open` | the storage took both roots | `.ready` file |
-| `.open` | the storage refused the root of the own part | deleted. The change never happened |
-| `.open` | `take-over` or `put-back` | copied into the file of the command, with `unsure` if the kept state is another one |
+| `.open` | the storage refused the root of the own part | deleted. The change never happened. If p2p-m cannot take `pending` back, the file stays (storage 8.4) |
+| `.open` | `take-over` or `put-back` | copied into the file of the command, with `unsure` if the kept state is another one. Not copied if `pending` is damaged |
 | `.ready` | `send_log` sent it, and the receiver accepted the complete file | deleted |
 
-p2p-m never loses a record while its disk is there.
+p2p-m never loses a record while its disk is there. One (1) exception: `take-over` and `put-back` do not keep the lines of a damaged `pending` (records 3.5).
 
 ## 25. Settings (`NodeSettings`, `ManageSettings`, `Place`)
 
@@ -975,6 +979,8 @@ What a node holds in memory for one (1) bundle. It is read-only. A question load
 | `Snapshot.programs` | map from digest to program | One (1) compiled program for each different policy file. All values are frozen | policy 8 (FR-012, FR-063) |
 | `Snapshot.tables` | table for each filled data set of each version | Ready before the first question. Gives entries in the order of the keys | **here** (FR-004, FR-012) |
 | `Snapshot.refused` | list of versions | Versions whose check failed. On a node, questions about them get `0001-422-08` | policy 11 (FR-052) |
+
+A version whose data does not fit its contract keeps all its entries in memory, also in p2p-m, because a dump must be complete.
 
 **Transitions**
 

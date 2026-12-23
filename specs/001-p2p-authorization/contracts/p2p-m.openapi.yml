@@ -4918,14 +4918,14 @@ components:
           description: Data sets that nobody has filled yet. A decision fails if it reads one (1) of them.
           items:
             $ref: '#/components/schemas/DataSetName'
-        contract:
-          $ref: '#/components/schemas/Contract'
         built_in:
           type: string
           description: The built-in policy that this version is a copy of. Only such a version has this field.
           enum:
             - caller_listed/1
           example: caller_listed/1
+        contract:
+          $ref: '#/components/schemas/Contract'
         shared_policy:
           allOf:
             - $ref: '#/components/schemas/SharedPolicyId'
@@ -5408,7 +5408,7 @@ components:
           description: The revision that you read before you read your source.
         put:
           type: array
-          description: Entries to add or to replace.
+          description: Entries to add or to replace. One (1) request has a maximum of one million (1,000,000) entries and keys.
           items:
             $ref: '#/components/schemas/Entry'
         remove:

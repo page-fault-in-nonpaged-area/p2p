@@ -155,7 +155,7 @@ p2p-m gets the shared code as a copy (section 13), and needs the same versions. 
 
 ## 4. One compact block for each data set
 
-**Decision.** A node keeps a data set in one block: a text with all keys, sorted, the end of each key, the number of the value of each entry, a list of different values, and an index with 32 bits of each key's hash. A policy sees it as a read-only table. The project owner chose the block.
+**Decision.** A node keeps a data set in one block: a text with all keys, sorted, the end of each key, the number of the value of each entry, a text with all different values, and an index with 32 bits of each key's hash. A value becomes a Starlark value only when a policy reads it. A policy sees it as a read-only table. The project owner chose the block.
 
 **Rationale.** Measured with 1,000,000 entries, a key with two parts, and lists of roles as values. All three forms gave the same answers in 18,000 comparisons.
 
@@ -178,18 +178,23 @@ Over HTTP without TLS, with two processors for the server:
 - A rule that we fixed before the runs asked for one of these to justify a more complex form. The rule was: 10% more questions per second, 25% faster slow answers, or half of the memory.
 - A changed value copies only the numbers of the values. A new or removed key makes a new block beside the running decisions.
 
-**Changes since the measurement.** The keys are now a `string` and no longer a `[]byte`, so that going through a table copies nothing. Unused values are removed when they are more than 25% of the list. The builder refuses a set with more keys or bytes than 32 bits can count, because the old code wrapped around without a sign. A new small type keeps the field names of objects one time.
+**Changes since the measurement.** The keys are now a `string` and no longer a `[]byte`, so that going through a table copies nothing. Unused values are removed when they are more than 25% of the list. The builder refuses a set with more keys or bytes than 32 bits can count, because the old code wrapped around without a sign. The different values are now canonical JSON in one text, and no longer Starlark values. Only a value with more than 256 bytes stays as a Starlark value. Reason: a small `dict` of starlark-go takes 512 bytes, and the garbage collector must follow every pointer. A question with one lookup takes the same time as before (about 0.8 µs in the engine), and a table with 1,000,000 entries is built about five times faster.
 
-**The memory limit of the Go runtime.** A node calls `debug.SetMemoryLimit` with the larger one of two values: 800,000,000 bytes, and two times the live heap. It does this at its start, after each new snapshot, and at each call of `pull_bundle`. `GOGC` stays at 100 (`config.md`, section 10).
+**The memory limit of the Go runtime.** A node calls `debug.SetMemoryLimit` with the larger one of two values: 900,000,000 bytes, and one and a half times the live heap. It does this at its start, after each new snapshot, and at each call of `pull_bundle`. `GOGC` stays at 100 (`config.md`, section 10).
 
-| Measured with the content of SC-011 | Peak of the process | Garbage collections |
-|---|---|---|
-| Without a memory limit | 919 MB | 50 |
-| With a limit of 800,000,000 bytes | 783 MB | 55 |
+Measured with the real node and the content of SC-011, with HTTP, TLS, records, and a storage on the same machine. The node had four processors, and other programs used the machine too. These are single runs:
 
-- The content: 10,000 locks with two versions, each with its own policy of 1,899 bytes and 20 entries, and three tables with 100,000 entries. One table was replaced six times while other code used memory. The live heap was 378 MB with 4.5 million objects. Treat both rows as single runs.
-- Reason: by default, the heap grows to two times the live data before a collection. SC-011 allows 1 GB.
-- A fixed limit alone is wrong. A node with more live data than the limit would collect all the time. The factor two for this case is a judgement, and not measured.
+| Node | Highest memory of the process | First bundle in use after | Changes that the node saw in its first minute |
+|---|---|---|---|
+| Values of data sets as Starlark values, and a limit of 800,000,000 bytes or two times the live heap | 1,949 MB | 44 s | not measured |
+| Values as text, no second copy of a policy file, and the limit above | 895 MB | 25 s | 4 of 5, after 0.6 to 2.2 s |
+
+- The content: 10,000 locks with two versions, each with its own policy of 2 KB and 1 KB of data, and one lock with 100,000 entries in each of three versions. Someone replaced all entries of one version again and again.
+- The live heap after a collection fell from 548 MB to 421 MB. Two thirds of the rest are the compiled policies, about 14.5 KB for each one.
+- Reason for a limit: by default, the heap grows to two times the live data before a collection. SC-011 allows 1 GB.
+- With a factor of two, the limit never had an effect, because the runtime collects at two times anyway.
+- A fixed limit alone is wrong. A node with more live data than the limit would collect all the time. The factor one and a half for this case is a judgement, and not measured.
+- The price: while a node with this content takes over and saves a bundle, the garbage collector needs about a quarter of its processor time. The answers stay right.
 - A lower `GOGC` for all nodes would cost speed in SC-001.
 
 **Alternatives considered**
@@ -198,11 +203,11 @@ Over HTTP without TLS, with two processors for the server:
 - *A cache of answers:* it can save at most 0.7 µs, and it could keep a role that someone removed.
 
 **Not verified**
-- The changes above are not measured. Measure the block again when it exists. The next measurements all use the same content, so that they can be compared:
+- The memory for each entry of the final block is not compared with the table above. The next measurements all use the same content, so that they can be compared:
   - Entry `i`, from 0 to 999,999, has a key with two (2) texts, 16 bytes together: `org-` with `i/100`, rounded down, in five (5) digits, and `i` in seven (7) digits. Example: entry 4,711 has `["org-00047","0004711"]`.
   - Its value is one (1) of the 15 lists that are not empty out of `billing-admin`, `viewer`, `accountant`, and `owner`. The bits of `i mod 15 + 1` choose the roles, the lowest bit for the first one.
-- Data sets in which nearly every value is different. The list of values then has as many pointers as entries, and the gain for the garbage collector shrinks.
-- 1 GB for SC-011 on a real node. The program above had no HTTP server, no TLS, no S3 client, no records, and fewer guards. The buffer for records alone can hold 64 MiB.
+- Data sets in which nearly every value is different. The text of the values is then as large as the values together, and no value is shared.
+- SC-011 with a receiver of records that does not answer. The buffer for records can then hold up to 64 MiB more.
 
 ## 5. S3 client and its settings
 
@@ -630,7 +635,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | Memory for each entry of the final block | with the engine | Keep the measured layout with `[]byte` |
 | p2p-d against OPA with TLS and records | as soon as p2p-d answers questions | A profile first. The largest part decides what changes |
 | Conditions, 404, 409, and 429 on real R2 and S3 | before the first release | Correct the tables in `storage-format.md`, section 8 |
-| Memory of a real node with the content of SC-011 | as soon as p2p-d runs with TLS and records | Another memory limit, or smaller compiled policies |
+| Memory of a real node with the content of SC-011, on a quiet machine and with records that wait. The first run needed 895 MB (section 4) | with the proof over both programs | Another memory limit, or smaller compiled policies |
 | Time of one PUT and one DELETE to real R2 and S3, for SC-005 | with real storage | More requests at the same time, or larger parts |
 | 13 seconds for an empty node | with real storage | More downloads at the same time, or larger parts |
 | 100 real nodes on one machine with 17 GB (SC-005) | with the proof over both programs | The runner refuses to start, and the check needs a larger machine |
