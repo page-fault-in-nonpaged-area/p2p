@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show the proposed APIs of p2p-d and p2p-m on this machine, and through Tailscale in the tailnet.
+"""Show the APIs of p2p-d and p2p-m on this machine, and through Tailscale in the tailnet.
 
     python3 serve_swagger.py [--port PORT]
     tailscale serve --https=8445 http://127.0.0.1:8066
@@ -37,7 +37,7 @@ PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>@NAME@ API (proposed)</title>
+  <title>@NAME@ API</title>
   <link rel="stylesheet" href="@VIEWER@/swagger-ui.css" integrity="@CSS_SHA@" crossorigin="anonymous">
   <style>
     body { margin: 0; }
@@ -72,7 +72,7 @@ PAGE = """<!DOCTYPE html>
   </style>
 </head>
 <body>
-  <header>@LINKS@ <span>Proposed. Nobody has built this yet.</span> <a href="/@NAME@.openapi.yml">File</a></header>
+  <header>@LINKS@ <a href="/@NAME@.openapi.yml">File</a></header>
   <div id="swagger-ui"></div>
   <script src="@VIEWER@/swagger-ui-bundle.js" integrity="@JS_SHA@" crossorigin="anonymous"></script>
   <script>

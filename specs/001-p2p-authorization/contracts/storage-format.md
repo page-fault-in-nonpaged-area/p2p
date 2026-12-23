@@ -862,6 +862,7 @@ A node sees the change only after step 7, and then completely (FR-050).
 - In its turn, `clean_storage` then compares the names in each place with the root of the same place at that moment, with the new root for this place in `pending`, and with the files of early uploads (section 8.1). It never compares a place with the root of the other place. Reason: files of the own part must never get into the bundle (FR-049).
   - An object that none of these names goes onto the waiting list of this place now. This finds files of a save that a crash stopped.
   - A file that one of these two roots names, and that is not in the list of the search or has another size there, is uploaded again into this place as in section 8.3. The first case of section 8.3 does not count here. An early upload sends its own files itself. p2p-m has or can make its bytes. If a save uploaded the file after the list began, the answer is 412 and the content is right, so this costs only requests.
+  - If the upload of one file fails, the other files and the other place are repaired all the same. The next call then makes the search again. One (1) exception exists: if the storage refuses an upload, or five (5) sends of a file fail, this place gets no further file in this call.
 
 **Disk of the host, and pauses**
 

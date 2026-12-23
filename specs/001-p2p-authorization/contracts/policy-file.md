@@ -15,7 +15,7 @@ Words in this document:
 | fails | The policy stops. The app gets an error and never an output. |
 | cause | The name of a reason why p2p refuses something, such as `policy_failed`. An answer does not contain it, because the state code alone says the cause. The record that a node writes about the refusal of a question or a load has it in the field `result`. Section 11 and `x-causes` in the API files give the state code of each cause. |
 
-Numbers marked **(proposed)** are choices of this document that nobody has measured with the pinned version of starlark-go. The settings `decision_time`, `decision_steps`, and `decision_memory` come from FR-011.
+Numbers marked **(chosen)** are judgements. The code has them, and they hold like every other number, but nobody has measured whether another value is better. The settings `decision_time`, `decision_steps`, and `decision_memory` come from FR-011.
 
 ## 1. Form of the file
 
@@ -39,8 +39,8 @@ Rules for the text of the file:
 
 - It is UTF-8 without a byte order mark. Reason: a dump carries the file as JSON text, and every byte must survive (FR-035).
 - It has no zero byte (NUL). Reason: the parser of starlark-go ends the file there, so a person would read code that never runs.
-- It has 1 to 262,144 bytes (256 KiB) **(proposed)**. The space of the owner limits it too (FR-030).
-- It has a maximum of 100,000 parts **(proposed)**. A part is one (1) node that `syntax.Walk` of starlark-go visits. A name inside of nested functions counts one (1) part more for each function around it after the first. Reason: starlark-go keeps such a name for each of these functions.
+- It has 1 to 262,144 bytes (256 KiB) **(chosen)**. The space of the owner limits it too (FR-030).
+- It has a maximum of 100,000 parts **(chosen)**. A part is one (1) node that `syntax.Walk` of starlark-go visits. A name inside of nested functions counts one (1) part more for each function around it after the first. Reason: starlark-go keeps such a name for each of these functions.
 - The parser of starlark-go limits how deep brackets and blocks are nested. It counts several levels for each bracket. About 75 brackets or 988 blocks inside each other are possible.
 - p2p keeps every byte, also comments and line ends. It never formats a file.
 
@@ -64,8 +64,8 @@ FACTS = {
 ```
 
 - p2p reads `FACTS` from the syntax tree, not from the running code. Every part is therefore a plain literal. A name, a call, a `+`, a comprehension, or brackets around a value are refused.
-- The name of a fact is a text with 1 to 64 characters and no control characters **(proposed)**. A name is there one (1) time.
-- `FACTS` has a maximum of sixty-four (64) facts **(proposed)**.
+- The name of a fact is a text with 1 to 64 characters and no control characters **(chosen)**. A name is there one (1) time.
+- `FACTS` has a maximum of sixty-four (64) facts **(chosen)**.
 - Each fact has exactly the two (2) fields `"type"` and `"required"`. Both must be there. `"required"` is `True` or `False`. These two (2) words always mean true and false here, because p2p reads `FACTS` from the text of the file. If the file gives one of them another value at the top level after `FACTS`, it does not load, because the top level really runs.
 - p2p-m shows exactly these fields as `facts` of the version (FR-032).
 
@@ -87,7 +87,7 @@ A node checks the facts of a question before it calls `evaluate` (FR-007):
 | A fact that is not required is `""`, `[]`, or `{}`. | The policy runs and sees this value. |
 | A fact is not declared, and every declared fact is there. | The policy runs and never sees it. The answer names it. |
 | A fact is not declared, and a declared fact is missing, required or not. | `fact_missing_or_wrong`, with both names |
-| A value in `facts` is nested more than 32 levels deep **(proposed)**, or a number is outside the limits of section 6. | `bad_request`, also for a fact that is not declared |
+| A value in `facts` is nested more than 32 levels deep **(chosen)**, or a number is outside the limits of section 6. | `bad_request`, also for a fact that is not declared |
 
 A list or an object in `facts` can hold `null`. The policy then gets `None` there.
 
@@ -111,7 +111,7 @@ If the policy gave an output, the `message` names the hidden facts, in the order
 - one (1): `The policy gave an output. It did not see the fact month, because this version does not declare it.`
 - more: `The policy gave an output. It did not see the facts month, week, because this version does not declare them.`
 
-The operation `ask` hides every credential of p2p in the finished message (`credentials.md`, section 3). The messages with names cut a name after 64 characters. They have a maximum of ten (10) sentences or ten (10) hidden names, and then `And 3 more.` with the real number **(proposed)**. This is a sentence of its own, and always the last one of the message. The number counts the problems or the names that the message leaves out. If this cut would leave out every fact that the version does not know, the last sentence before the number names the first of them. Reason: it is probably the misspelled name (FR-007).
+The operation `ask` hides every credential of p2p in the finished message (`credentials.md`, section 3). The messages with names cut a name after 64 characters. They have a maximum of ten (10) sentences or ten (10) hidden names, and then `And 3 more.` with the real number **(chosen)**. This is a sentence of its own, and always the last one of the message. The number counts the problems or the names that the message leaves out. If this cut would leave out every fact that the version does not know, the last sentence before the number names the first of them. Reason: it is probably the misspelled name (FR-007).
 
 Example with thirteen (13) hidden facts: `The policy gave an output. It did not see the facts a, b, c, d, e, f, g, h, i, j, because this version does not declare them. And 3 more.`
 
@@ -213,7 +213,7 @@ Values of entries have the shape that the contract gives:
 
 - An `int` from JSON has a maximum of 308 digits. A `float` that is larger than 64 bits allow, such as `1e999`, is refused. In a question both are `bad_request`. In an entry both are `check_failed`.
 - `1` and `1.0` are equal in Starlark, but they stay two (2) different values in storage, in a dump, and in memory. Equal values of entries are shared only if this difference is kept.
-- No `int` gets larger than 1,024 bits **(proposed)**. A result above that is `limit_reached`. A number in the code above that is refused. A shift of 512 or more is `policy_failed`, because starlark-go itself refuses it.
+- No `int` gets larger than 1,024 bits **(chosen)**. A result above that is `limit_reached`. A number in the code above that is refused. A shift of 512 or more is `policy_failed`, because starlark-go itself refuses it.
 - `float("inf")` and `float("nan")` exist in the policy, but a policy cannot return them.
 
 p2p writes a number in an output, a dump, and a stored value in this one (1) way:
@@ -252,11 +252,11 @@ A policy can define its own function or variable with any of these names, also w
 - Such a walk goes down a maximum of 100,000 levels, or one quarter (1/4) of the limit of steps if that is less. A value that is deeper counts as endless, and reaches the limit. Reason: a list can contain itself.
 - `r(x)` can be too low, because the name of a function can be longer than 64 bytes. While the engine writes a text, it therefore stops as soon as the real text is larger than the memory that is left.
 - **Large code costs more**, because starlark-go does some work for it that it does not count. A "part" here is one (1) node that `syntax.Walk` visits. A name in nested functions counts no more than another part.
-  - The body of a function or of a loop, or a comprehension, with more than five hundred (500) parts costs one (1) step more for each full fifty (50) parts, at each call and at each turn.
+  - A function, a loop, or a comprehension with more than five hundred (500) parts costs one (1) step more for each full fifty (50) parts, at each call and at each turn. Its first line counts too: the function or the loop itself, the name and the parameters of a function, and the variable of a loop and what it goes through.
   - A function with more than thirty-two (32) parameters costs one (1) step more for each parameter, at each call.
   - In a file with more than five hundred (500) functions, each call of a function of the policy costs one (1) step more for each full fifty (50) functions. A `lambda` counts as a function too.
 - For the smaller of two (2) weights, the guard moves both walks forward together, and stops as soon as it knows the smaller one. Reason: a comparison of a large value with a small one costs few steps, so it must also be little work.
-- All costs in this section are **(proposed)**.
+- All costs in this section are **(chosen)**.
 
 | New value | Bytes |
 |---|---|
@@ -293,7 +293,7 @@ A policy can define its own function or variable with any of these names, also w
 | `y[a:b:c]` | `t` or `n` of the result | the result |
 | `y[x] = v` on a dict, `{x: v}`, and each entry of a dict comprehension | `w(x)` for each entry | as a dict |
 | `y[i] = v` on a list | 0 | 0 |
-| `a, b = x` | 0 | 0 |
+| `a, b = x` | 0. A table also pays for its keys, see "Functions" | 0, or the keys of a table |
 | `[a, b]`, `(a, b)` | one (1) for each item | as a list |
 | comprehension | 10 in all for each turn, and 10 more for each item that it adds | 32 for each item of a list, or as a dict |
 | `for key in table` | 10 in all for each turn, plus one (1) for each part of the key | one (1) key for each turn |
@@ -324,7 +324,7 @@ A policy can define its own function or variable with any of these names, also w
 | `sorted` | `n(x)`, plus `w` of what it compares times the bits of `n(x)` | new list, two (2) times with `key` |
 | `zip` | rows times (columns + 1) | 64, plus 48 for each row, plus 16 for each item |
 
-- A function that goes through a table also pays the bytes of one (1) key for each entry, and one (1) step for each part. This applies to `list`, `tuple`, `sorted`, `reversed`, `enumerate`, `zip`, `all`, `any`, `max`, `min`, and to `extend`, `+=`, and `join`.
+- A function that goes through a table also pays the bytes of one (1) key for each entry, and one (1) step for each part. This applies to `list`, `tuple`, `sorted`, `reversed`, `enumerate`, `zip`, `all`, `any`, `max`, `min`, to `extend`, `+=`, and `join`, and also to `f(*table)` and `a, b = table`.
 - The bits of a number are the length of its binary form. Example: 1,000 items have ten (10) bits.
 - Each call of the function in `key` costs ten (10) steps, plus the steps of this function.
 - `int` with a text accepts a maximum of 308 digits. A longer text is `limit_reached`.
@@ -354,7 +354,7 @@ They can come later without breaking a policy. The other way round is not possib
 | list | `extend` | `n(y)` | 32 for each item |
 | list | `insert`, `pop`, `clear` | `n` | 32 for `insert` |
 | list | `index`, `remove` | as `x in list` | 0 |
-| text | `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, `removeprefix`, `removesuffix` | `t` of the text and of the arguments | 0 |
+| text | `startswith`, `endswith`, `find`, `rfind`, `index`, `rindex`, `count`, `removeprefix`, `removesuffix` | `t` of the text and of the arguments. A tuple of texts in `startswith` or `endswith` costs its `w` | 0 |
 | text | `isalnum`, `isalpha`, `isdigit`, `islower`, `isspace`, `istitle`, `isupper` | `t` | 0 |
 | text | `lower`, `upper`, `capitalize`, `title` | `t` | two (2) times the text |
 | text | `strip`, `lstrip`, `rstrip` | `t`, times the length of the argument if there is one. An empty argument counts as 1 | 0 |
@@ -463,8 +463,8 @@ A busy node must reach the same verdict as p2p-m. Loading therefore never looks 
 | time | 100 ms | `decision_time` |
 | work | 100,000 steps | `decision_steps` |
 | memory that it builds up | 4 MiB (4,194,304 bytes) | `decision_memory` |
-| size of the output as JSON | 64 KiB (65,536 bytes) **(proposed)** | none |
-| nesting of the output | 32 levels **(proposed)** | none |
+| size of the output as JSON | 64 KiB (65,536 bytes) **(chosen)** | none |
+| nesting of the output | 32 levels **(chosen)** | none |
 
 - Each of them ends only this one (1) question, with `limit_reached` (FR-011).
 - A limit is reached only above it. Exactly the limit passes, for steps and for memory. This also holds while a file loads. With 100,000 steps, a loop has fewer than 10,000 turns.
@@ -478,8 +478,8 @@ Nothing runs beside a decision to watch its time. The decision itself looks at t
 
 The engine looks at these moments:
 
-1. **Every 1,000 steps (proposed).** The engine gives `thread.SetMaxExecutionSteps` the next stop. This is the count of steps at that moment plus 1,000, but never more than `decision_steps` plus one (1). When the count reaches the stop, starlark-go calls `thread.OnMaxSteps`. This function first compares the count with `decision_steps`, and then looks at the clock. If a limit is reached, it remembers the reason and calls `thread.Cancel`. Otherwise it sets the next stop.
-2. **Inside expensive operations.** A guard whose operation costs 1,000 steps or more also looks at the clock, after its check of the steps and before the work. A loop in the code of p2p looks again after every 1,000 values **(proposed)**. Examples are the walks for `w(x)` and `r(x)`, and the conversion of the output.
+1. **Every 1,000 steps (chosen).** The engine gives `thread.SetMaxExecutionSteps` the next stop. This is the count of steps at that moment plus 1,000, but never more than `decision_steps` plus one (1). When the count reaches the stop, starlark-go calls `thread.OnMaxSteps`. This function first compares the count with `decision_steps`, and then looks at the clock. If a limit is reached, it remembers the reason and calls `thread.Cancel`. Otherwise it sets the next stop.
+2. **Inside expensive operations.** A guard whose operation costs 1,000 steps or more also looks at the clock, after its check of the steps and before the work. A loop in the code of p2p looks again after every 1,000 values **(chosen)**. Examples are the walks for `w(x)` and `r(x)`, and the conversion of the output.
 3. **At the end.** The engine looks one (1) more time when the output is ready. An output that comes too late is `limit_reached`, and the app never gets it.
 
 - A guard adds its steps to `thread.Steps`. It compares the sum with `decision_steps`, never with the next stop.

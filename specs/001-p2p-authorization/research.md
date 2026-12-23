@@ -99,7 +99,7 @@ p2p-m gets the shared code as a copy (section 13), and needs the same versions. 
 |---|---|
 | With bodies as a stream, its own limits for the size stop nothing. A chunked body has no limit at all | It counts the bytes itself |
 | It does not skip a body that nobody read, and takes the rest as the next request | It closes the connection, except if the body was read to its end |
-| If a server closes while the client still sends, the client often loses the answer. Measured without a stream: 20 of 50 clients saw the 400 | It sends the answer, throws away what arrives for a maximum of one second, and then closes. Measured: a client that sent 64 MiB with a wrong secret saw the 401 in 200 of 200 tries |
+| If a server closes while the client still sends, the client often loses the answer. Measured without a stream: 20 of 50 clients saw the 400 | It sends the answer, throws away what arrives for a maximum of 500 ms, and then closes. Measured: a client that sent 64 MiB with a wrong secret saw the 401 in 200 of 200 tries |
 | It reads a complete `multipart/form-data` body into files before the handler runs, without a credential | This is switched off |
 | It can report a normal end if a connection breaks in the middle of a body | It compares the received bytes with the announced size. For a chunked body, only the JSON decoder can notice it |
 | It accepts `Content-Length` together with `Transfer-Encoding: chunked`, and keeps the connection | Our code must close it after the answer, as RFC 9112 asks |

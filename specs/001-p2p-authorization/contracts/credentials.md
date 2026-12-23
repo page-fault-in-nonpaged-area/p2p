@@ -169,7 +169,7 @@ After a 401, the service uses `FromHeader` of section 12 with the same header, a
 - `If-Match` has exactly one (1) number of a bundle in quotation marks, such as `"1766390400-4711"`. Everything else is `bad_request`: no quotation marks, `*`, `W/`, a list, or the header two (2) times. Without the header, the steps 3 and 4 do not apply.
 - A body of more than 4 GiB is a mistake in step 5, `0003-400-00`.
 - A number that is not the number of the present bundle gives `0003-412-04`, also a higher one.
-- If `Holder.Replace` gives `false` in step 7, another load was faster. With `If-Match`, the answer is `0003-412-04`. Without it, the node repeats step 7 with the bundle of now, and with a new number from `storage-format.md`, section 10.
+- Only one (1) `load_bundle` or `pull_bundle` changes the bundle at a time. A load waits for its turn before step 4, and keeps it to the end. After a faster load, a load with the old number in `If-Match` thus gets `0003-412-04` in step 4. A load without `If-Match` replaces the bundle of the faster one, and gets the next number (`storage-format.md`, section 10).
 
 The Go package accepts only a text with the prefix `p2p_ap_` and the right form. With `Options.PassFile`, everything else is an error when the program makes the guard. With `Options.Pass`, `New` does not call the function, and a wrong text gives `app_pass_unavailable` at the check (`guard.md`, sections 3 and 6). The package thus never sends the secret of an app (FR-017).
 

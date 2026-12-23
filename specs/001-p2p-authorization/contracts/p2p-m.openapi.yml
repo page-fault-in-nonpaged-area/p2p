@@ -1,4 +1,4 @@
-# Proposed API of p2p-m. Nobody has built it yet.
+# API of p2p-m.
 # The requirements (FR-...) are in ../spec.md. The reasons are in ../decisions.md.
 # Schemas that both files have under the same name are the same, word for word, except Error, Health, and StateCode.
 openapi: 3.0.3
@@ -4532,7 +4532,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: Apps listed.
+          example: All apps listed.
         state:
           $ref: '#/components/schemas/StateCode'
     Deleted:
@@ -4658,7 +4658,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: Locks listed.
+          example: All locks listed.
         state:
           $ref: '#/components/schemas/StateCode'
     Lock:
@@ -5123,7 +5123,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: Associations listed.
+          example: All associations listed.
         state:
           $ref: '#/components/schemas/StateCode'
     AccessNow:

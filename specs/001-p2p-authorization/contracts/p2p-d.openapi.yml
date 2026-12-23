@@ -1,4 +1,4 @@
-# Proposed API of p2p-d. Nobody has built it yet.
+# API of p2p-d.
 # The requirements (FR-...) are in ../spec.md. The reasons are in ../decisions.md.
 # Schemas that both files have under the same name are the same, word for word, except Error, Health, and StateCode.
 openapi: 3.0.3

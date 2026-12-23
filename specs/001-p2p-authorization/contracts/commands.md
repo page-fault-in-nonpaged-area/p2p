@@ -149,7 +149,7 @@ A service does no periodic work by itself. A scheduler calls these operations at
   | `pull_bundle` | The look got no clear answer from the storage. The storage refused the key, or has no bundle at this place. The node refused the bundle, also because it is older than its own. The download was not complete. The save on the disk failed, or it stopped for the next look (`storage-format.md`, section 9.3) | The storage has the bundle that the node uses. The node refused a single policy, because it takes the bundle all the same. The disk has little room (D20) |
   | `send_records` | As `records.md`, section 2.5, says | |
   | `compare_state` | The comparison was not possible, or its result is not "same". A save in `pending` could not be finished | This call finished the save in `pending` |
-  | `clean_storage` | A list or a deletion failed | The comparison before a batch is not "same", so it deletes nothing |
+  | `clean_storage` | A list, a deletion, or the upload of a missing file failed | The comparison before a batch is not "same", so it deletes nothing |
   | `send_log` | As `records.md`, section 3.6, says | |
 
 - The scheduler does not need the answer. It makes the next call at the usual time, also after 503. If it ends a call early, the operation still goes on to its end.
