@@ -737,7 +737,7 @@ In each program, one place in the code holds all of this. It knows every line an
 
 At most one of M1 to M7a applies. The first one that fits counts, but M7a comes before M5, M6, and M7.
 
-**When p2p-m looks or tries again.** The scheduler calls the command `compare_state` every second, and the command decides what is due. It looks after each `compare_interval`, which is one (1) minute by default. If `pending` is there after a save ended, it first tries after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (`storage-format.md`, section 8.4). If nobody calls the command, the next request to the public port makes the comparison after two times `compare_interval` (`storage-format.md`, section 8.5). A person who runs a command stops `p2p-m serve` first.
+**When p2p-m looks or tries again.** The scheduler calls the command `compare_state` every second, and the command decides what is due. It looks after each `compare_interval`, which is one (1) minute by default. It looks sooner after a save that left `pending`, after a look that could not read the storage (M3 and M4), and while it cannot write to its data folder (M8): after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (`storage-format.md`, sections 8.4 and 8.5). If nobody calls the command, the next request to the public port makes the comparison after two times `compare_interval` (`storage-format.md`, section 8.5). A person who runs a command stops `p2p-m serve` first.
 
 ```json
 {

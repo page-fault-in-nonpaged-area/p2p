@@ -766,14 +766,14 @@ The code of p2p-m has these errors for all other ends (`installation.Host`). The
 
 p2p-m reads both roots with GET and `If-None-Match`. An answer 304 means the bytes of the last read. After a comparison whose result is none of the rows 1, 4, 5, and 6 below, the next one reads both roots without the condition. Reason: a root can arrive damaged one (1) time, and p2p-m would otherwise refuse every request until someone restarts it. p2p-m compares in the first call of `compare_state` after its start, after each `compare_interval`, before each save, and before each batch of deletions (FR-056).
 
-The command `compare_state` makes the regular comparison. The scheduler calls it every second (FR-065). A comparison is due when `compare_interval` has passed since `compare_state` began its last one, when a try of section 8.4 is due, or when a save changed nothing (section 8.4). After the start of p2p-m, the first call is due at once. The comparisons of a save and of `clean_storage` do not count. Reason: `clean_storage` compares every minute, so a regular comparison could otherwise never become due. But only the regular one goes on with a save in `pending`.
+The command `compare_state` makes the regular comparison. The scheduler calls it every second (FR-065). A comparison is due when `compare_interval` has passed since `compare_state` began its last one, when a try of section 8.4 or a look after row 8 is due, or when a save changed nothing (section 8.4). After the start of p2p-m, the first call is due at once. The comparisons of a save and of `clean_storage` do not count. Reason: `clean_storage` compares every minute, so a regular comparison could otherwise never become due. But only the regular one goes on with a save in `pending`.
 
 | Request | Timeout |
 |---|---|
 | GET of a root, in p2p-m and on a node (section 9.1). PUT of a root. DELETE | five (5) seconds |
 | GET or PUT of another file. Each page of a list | sixty (60) seconds |
 
-The timeout of a list counts for each page alone, not for the complete list. A timeout of a GET counts as "cannot be read". p2p-m and the node look again at their next regular time.
+The timeout of a list counts for each page alone, not for the complete list. A timeout of a GET counts as "cannot be read". The text below row 10 says when p2p-m looks again, and section 9.1 says it for a node.
 
 **A silent scheduler does not stop the comparisons.** If no call of `compare_state` came for more than two (2) times `compare_interval`, if there was no comparison since the start, or if a save changed nothing and no comparison began since then, the next request to the public port first makes this comparison, in the same way as a call of `compare_state`. Every call counts, also one that ends at once because another call works. Reason: a comparison can wait for the end of a long save, and this does not mean that the scheduler stopped.
 
@@ -799,7 +799,7 @@ The timeout of a list counts for each page alone, not for the complete list. A t
 | 5 | yes | equal to P.own | equal to `before.bundle` | Go on with step 7 |
 | 6 | yes | equal to P.own | equal to P.bundle | Go on with step 8 |
 | 7 | yes | anything else | anything else | A person decides |
-| 8 | any | S or B cannot be read | | Refuse every request, and look again |
+| 8 | any | S or B cannot be read | | Refuse every request, and look again soon |
 | 9 | no | missing, and C too | missing | There is no installation yet. A person runs `init` |
 | 10 | any | S, C, or a root in P has a right signature and a higher `format` than this release knows | any | **Newer format.** Refuse every request until someone updates p2p-m |
 
@@ -810,6 +810,8 @@ The timeout of a list counts for each page alone, not for the complete list. A t
 **Row 3 wins over row 1.** S and C can be equal, and have a signature that fits no key in `check_keys` any more. Someone then changed `check_keys`.
 
 **If p2p-m cannot read C or `pending` from its disk**, it compares nothing, refuses every request, and has the text M8 (`records.md`, section 7.3). It looks again as in row 8.
+
+**After row 8, p2p-m looks again soon.** `compare_state` compares again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval`, in the same way as for a save in `pending` (section 8.4). This also counts if a save or `clean_storage` made the comparison. Reason: one (1) request to a storage can fail while the storage works. p2p-m would otherwise refuse every request for up to one `compare_interval`.
 
 "Missing" counts as equal to a `before` of `missing`. Only 404 with the code `NoSuchKey` is "missing". "A person decides" means that p2p-m refuses every request until someone runs `take-over` or `put-back`.
 

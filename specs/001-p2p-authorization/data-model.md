@@ -670,6 +670,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | More than 1,000,000 entries and keys together in the body of `change_data`. p2p-m counts them before it decodes the body | `The body has more than 1,000,000 entries and keys.` |
 | `all_versions` without `replace_all`, and the entries and keys of the body times the number of versions that the request covers are more than 1,000,000. p2p-m sees this after the rights, because it needs the lock for it | `The change has more than 1,000,000 entries and keys for all versions together. Send fewer of them, or change one (1) version at a time.` |
 | More than 10,000,000 names and values in the body of `change_data`. A value is every object, list, text, number, true, false, and null, also inside of others. p2p-m counts them together with the entries, and names the entries first if both are too many | `The body has more than 10,000,000 names and values.` |
+| More than 10,000 names and values in the body of `create_app` or `create_lock`. p2p-m counts them before it decodes the body | `The body has more than 10,000 names and values.` |
 | The body as JSON | `The body is not valid JSON.`, `The body has a field that p2p-m does not know.`, `The body has a field two (2) times.`, `The body has a wrong form.` |
 | The body as a form. A body that arrived completely, but does not end with the last boundary of the form, gets the first text | `The body is not a form of the type multipart/form-data.`, `The form has a part that p2p-m does not know.`, `The form has the part description two (2) times.` |
 | The sources of `publish_policy` | `The policy is missing. Send file with contract, or built_in, or shared_policy.`, `The form has more than one (1) policy. Send file with contract, or built_in, or shared_policy.`, `The file is missing.`, `The contract is missing.` |
@@ -791,9 +792,9 @@ A node keeps the ID next to its saved bundle, and refuses the bundle of another 
 | saving | the save changed nothing, for example because the storage refused a file or the first root | the same, after the comparison that is due at once (storage 8.4). New requests wait for it. The requests of this save get `not_ready` |
 | saving | any other failure before both roots are saved | unfinished. The requests get `outcome_unknown` |
 | saving | both roots are saved, but p2p-m cannot finish on its own disk | unfinished. The requests get a success |
-| works | p2p-m cannot write to its data folder | not ready. `compare_state` tries again after each `compare_interval`, and sooner if `pending` is there (records 7.3). `clean_storage` also tries after it cleaned the disk (storage 8.7) |
+| works | p2p-m cannot write to its data folder | not ready. `compare_state` tries again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (records 7.3). `clean_storage` also tries after it cleaned the disk (storage 8.7) |
 | unfinished | nobody else changed the storage, and `compare_state` or the next start finishes the save | works |
-| works | the storage cannot be read | not ready. `compare_state` looks again after each `compare_interval` |
+| works | the storage cannot be read | not ready. `compare_state` looks again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (storage 8.5) |
 | not ready | the storage can be read, both sides are the same, and the data folder can be written | works |
 | any | the two sides differ, and no unfinished save explains it | a person decides |
 | a person decides | `take-over` or `put-back` | works, in a new series |

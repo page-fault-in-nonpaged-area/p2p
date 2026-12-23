@@ -397,7 +397,7 @@ It asks nothing, and reads nothing from stdin.
 
 The steps 4 to 6 are the first run of `compare_state`. The program does not begin it itself (FR-065). The first call of the scheduler does, about one (1) second after step 3. If a request to the public port comes first, it begins the comparison, and waits for its result (`storage-format.md`, section 8.5).
 
-**The process stays up when the storage is the problem.** It then answers 503, and `compare_state` looks again after each `compare_interval`. If `pending` is there, `compare_state` also tries again after 1, 2, 4, 8, 16, and 32 seconds (`storage-format.md`, section 8.4). Reason: a restart repairs none of these cases.
+**The process stays up when the storage is the problem.** It then answers 503. If it cannot read the storage, cannot write to its data folder, or has an unfinished save in `pending`, `compare_state` looks again after 1, 2, 4, 8, 16, and 32 seconds. After these, and in all other cases, it looks again after each `compare_interval` (`storage-format.md`, sections 8.4 and 8.5). Reason: a restart repairs none of these cases.
 
 `records.md`, section 7.3, owns these texts and all others:
 
@@ -421,6 +421,7 @@ The steps 4 to 6 are the first run of `compare_state`. The program does not begi
 - SIGTERM or SIGINT, also during the start: it takes no new connection at both ports, finishes the requests that run, and finishes the save that runs, also one that `compare_state` completes. `clean_storage` ends after its present batch. `send_log` ends after its present try, or after 5 seconds (`records.md`, section 5). The limit for all of this is 20 seconds. Then it ends with 0. Lines of the log of changes that `send_log` has not sent wait in the data folder.
 - Longer than 20 seconds, or a second signal: it ends with 1. A save that did not finish is in `pending`, and the next start completes it. A client that stops in the middle of its body can hold the stop for all 20 seconds, and the code is then 1.
 - If a port stops working by itself, the whole program ends with 1. The last line of the log names this port. A panic in one (1) request does not end the program (`records.md`, section 5).
+- SIGHUP ends `serve` at once, as a crash does, and without a last line in the log. A closed terminal sends it, but Docker, systemd, and Kubernetes do not. Nothing is lost: the next start completes a save in `pending`.
 - Give Kubernetes at least 30 seconds as `terminationGracePeriodSeconds`. Docker waits only 10 seconds by default: use `docker stop -t 30`, or `stop_grace_period: 30s` in a compose file.
 
 Exit codes: 0, 1, 2.
@@ -711,6 +712,7 @@ p2p-d [--config <path>]
   1. It takes no new connection at both ports, and breaks off a `pull_bundle` and a `send_records` that run.
   2. It finishes the decisions, the dump, and the load that run. The ports have a maximum of 6 seconds for this. A request that still runs then can end without an answer, and the exit code is 1. The public port refuses a TLS handshake that begins after the signal. At both ports, a request whose header is not complete has a maximum of 5 seconds from the signal for the rest of it.
   3. It calls `send_records` once more itself. This last call also sends the records of the call that step 1 broke off (`records.md`, section 2.5). It works until the buffer is empty, for a maximum of 3 seconds. A request that still runs and ends in this time still gets its answer. What is left then is lost, and does not change the exit code.
+- SIGHUP ends the node at once, as a crash does. A closed terminal sends it, but Docker, systemd, and Kubernetes do not. The saved bundle stays right, and the records that wait in memory are lost.
 - Both limits together are less than the 10 seconds that Docker waits. They are no settings (`config.md`, section 10).
 - A load balancer can still send a question in the first moments. The guard then tries one (1) new connection (FR-026). In Kubernetes, a `preStop` hook with `sleep` and 5 seconds prevents this.
 - If a port stops working by itself, the whole program ends with 1. The last line of the log names this port. A panic in one (1) request does not end the program (`records.md`, section 5).
