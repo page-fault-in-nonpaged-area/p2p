@@ -100,5 +100,6 @@ This page says where each part of p2p is, and which contract it follows. `lib/` 
 | `internal/p2p-m/ports/v1/http` | The public and the local server, their limits, and how an answer is written | credentials.md 8 and 9, config.md 10 |
 | `internal/p2p-m/ports/v1/http/*` | One folder for each address | p2p-m.openapi.yml, commands.md 1.8 |
 | `internal/p2p-m/service` | Puts everything together, starts it, and stops it | commands.md 3.3 |
+| `internal/p2p-m/testutil/api` | Compares answers with the API file, in tests | p2p-m.openapi.yml |
 
 `third_party/p2p-d` is a copy of the packages behind `pkg/` of p2p-d. `make shared` writes it again.

@@ -126,14 +126,14 @@ Waits for: `common`, `contract`
 
 Waits for: `contract`
 
-- [ ] T009 [P] Write the sample policies, contracts, and questions in `p2p-d/internal/p2p-d/adapters/repos/v1/engine/testdata/` and the example policies in `p2p-d/examples/policies/`, with their expected results.
+- [X] T009 [P] Write the sample policies, contracts, and questions in `p2p-d/internal/p2p-d/adapters/repos/v1/engine/testdata/` and the example policies in `p2p-d/examples/policies/`, with their expected results.
   - Lane: engine
   - After: T007
   - Files: `p2p-d/internal/p2p-d/adapters/repos/v1/engine/testdata/`, `p2p-d/internal/p2p-d/adapters/repos/v1/engine/cases_test.go`, `p2p-d/examples/policies/`
   - Covers: FR-009, FR-025
   - Read: `contracts/policy-file.md` 12. Fields: `PolicyFile.bytes`, `PolicyFile.sha256`, `PolicyFile.nodes`, `PolicyFile.imports`, `PolicyFile.facts`, `PolicyFile.data`, `PolicyFile.evaluate`, `PolicyFile.load_steps`, `PolicyFile.load_memory`
   - Proof: `go -C p2p-d test -count=1 ./internal/p2p-d/adapters/repos/v1/engine`
-- [ ] T010 [P] Write the engine in `p2p-d/internal/p2p-d/adapters/repos/v1/engine/`: compile a policy one time, prepare a data set as one block of memory, count steps, memory, and time, and stop every policy at its limit.
+- [X] T010 [P] Write the engine in `p2p-d/internal/p2p-d/adapters/repos/v1/engine/`: compile a policy one time, prepare a data set as one block of memory, count steps, memory, and time, and stop every policy at its limit.
   - Lane: engine
   - After: T009
   - Files: `p2p-d/internal/p2p-d/adapters/repos/v1/engine/`
@@ -169,7 +169,7 @@ Waits for: `common`
 
 Waits for: `bundle`, `engine`
 
-- [ ] T013 [P] Write the bundle in memory in `p2p-d/internal/p2p-d/domain/v1/snapshot/`: build it from files, take over everything that did not change, refuse a wrong bundle, and refuse only the version for a policy that does not load.
+- [X] T013 [P] Write the bundle in memory in `p2p-d/internal/p2p-d/domain/v1/snapshot/`: build it from files, take over everything that did not change, refuse a wrong bundle, and refuse only the version for a policy that does not load.
   - Lane: snapshot
   - After: T008, T010
   - Files: `p2p-d/internal/p2p-d/domain/v1/snapshot/`
@@ -191,14 +191,14 @@ Waits for: `bundle`, `engine`
 
 Waits for: `common`
 
-- [ ] T014 [P] [US1] Read `p2p-d.yml` in `p2p-d/internal/p2p-d/internalconfig/`, and name each wrong setting without its value. `p2p-d/config/p2p-d.example.yml` is the example.
+- [X] T014 [P] [US1] Read `p2p-d.yml` in `p2p-d/internal/p2p-d/internalconfig/`, and name each wrong setting without its value. `p2p-d/config/p2p-d.example.yml` is the example.
   - Lane: settings-d
   - After: T005
   - Files: `p2p-d/internal/p2p-d/internalconfig/`, `p2p-d/config/p2p-d.example.yml`
   - Covers: FR-015, FR-058
   - Read: `contracts/config.md` 2 to 6 and 9. Fields: `NodeSettings.poll_interval`, `NodeSettings.bundle`, `NodeSettings.check_keys`, `NodeSettings.environment`, `NodeSettings.certificate_file`, `NodeSettings.certificate_key_file`, `NodeSettings.standalone`, `NodeSettings.start_wait`, `NodeSettings.admin_secret_file`, `NodeSettings.listen`, `NodeSettings.local_listen`, `NodeSettings.data_folder`, `NodeSettings.records`, `NodeSettings.records_token_file`, `NodeSettings.log_level`, `NodeSettings.limits_decision_time`, `NodeSettings.limits_decision_steps`, `NodeSettings.limits_decision_memory`, `NodeSettings.limits_question_size`, `NodeSettings.limits_wait_when_busy`, `NodeSettings.limits_decisions_at_once`, `NodeSettings.limits_decisions_at_once_per_lock`, `NodeSettings.limits_decisions_at_once_per_version`
   - Proof: `go -C p2p-d test -count=1 ./internal/p2p-d/internalconfig`
-- [ ] T015 [P] [US1] Read the files with secrets and the certificate again when they change in `p2p-d/internal/p2p-d/adapters/repos/v1/hostfiles/`, and write the log for people in `p2p-d/internal/p2p-d/adapters/repos/v1/eventlog/`.
+- [X] T015 [P] [US1] Read the files with secrets and the certificate again when they change in `p2p-d/internal/p2p-d/adapters/repos/v1/hostfiles/`, and write the log for people in `p2p-d/internal/p2p-d/adapters/repos/v1/eventlog/`.
   - Lane: settings-d
   - After: T014
   - Files: `p2p-d/internal/p2p-d/adapters/repos/v1/hostfiles/`, `p2p-d/internal/p2p-d/adapters/repos/v1/eventlog/`, `p2p-d/internal/p2p-d/domain/v1/event/`
@@ -210,7 +210,7 @@ Waits for: `common`
 
 Waits for: `common`
 
-- [ ] T016 [P] [US1] Write the decision records in `p2p-d/internal/p2p-d/domain/v1/records/`, the buffer in `p2p-d/internal/p2p-d/adapters/repos/v1/recordbuffer/`, the places in `p2p-d/internal/p2p-d/adapters/repos/v1/recordlog/`, and the operation `send_records` in `p2p-d/internal/p2p-d/app/command/v1/records/`.
+- [X] T016 [P] [US1] Write the decision records in `p2p-d/internal/p2p-d/domain/v1/records/`, the buffer in `p2p-d/internal/p2p-d/adapters/repos/v1/recordbuffer/`, the places in `p2p-d/internal/p2p-d/adapters/repos/v1/recordlog/`, and the operation `send_records` in `p2p-d/internal/p2p-d/app/command/v1/records/`.
   - Lane: records
   - After: T005
   - Files: `p2p-d/internal/p2p-d/domain/v1/records/`, `p2p-d/internal/p2p-d/adapters/repos/v1/recordbuffer/`, `p2p-d/internal/p2p-d/adapters/repos/v1/recordlog/`, `p2p-d/internal/p2p-d/app/command/v1/records/`
@@ -222,7 +222,7 @@ Waits for: `common`
 
 Waits for: `contract`, `common`
 
-- [ ] T017 [P] [US1] Write the operation `ask` in `p2p-d/internal/p2p-d/app/command/v1/decision/`: who asks, which version, which facts, one snapshot from the first check to the answer, and one answer for each way to fail.
+- [X] T017 [P] [US1] Write the operation `ask` in `p2p-d/internal/p2p-d/app/command/v1/decision/`: who asks, which version, which facts, one snapshot from the first check to the answer, and one answer for each way to fail.
   - Lane: decision
   - After: T005, T007
   - Files: `p2p-d/internal/p2p-d/app/command/v1/decision/`
@@ -246,7 +246,7 @@ Waits for: `declarations-d`
 
 Waits for: `declarations-d`
 
-- [ ] T019 [P] [US1] Write the public port and the local port in `p2p-d/internal/p2p-d/ports/v1/http/`: strict requests, limits of time and size, answers in pieces, and a certificate that can change.
+- [X] T019 [P] [US1] Write the public port and the local port in `p2p-d/internal/p2p-d/ports/v1/http/`: strict requests, limits of time and size, answers in pieces, and a certificate that can change.
   - Lane: ports-d
   - After: T002
   - Files: `p2p-d/internal/p2p-d/ports/v1/http/`
@@ -258,7 +258,7 @@ Waits for: `declarations-d`
 
 Waits for: `bundle`
 
-- [ ] T020 [P] [US1] Save the bundle on the disk of the node in `p2p-d/internal/p2p-d/adapters/repos/v1/nodedisk/`, so that a crash at any moment leaves the old bundle or the new one, and never a mixture.
+- [X] T020 [P] [US1] Save the bundle on the disk of the node in `p2p-d/internal/p2p-d/adapters/repos/v1/nodedisk/`, so that a crash at any moment leaves the old bundle or the new one, and never a mixture.
   - Lane: node-disk
   - After: T008
   - Files: `p2p-d/internal/p2p-d/adapters/repos/v1/nodedisk/`
@@ -270,7 +270,7 @@ Waits for: `bundle`
 
 Waits for: `snapshot`, `node-disk`, `objectstore`, `memory`, `health-d`, `settings-d`, `records`
 
-- [ ] T021 [P] [US1] Write the operations `pull_bundle`, `load_bundle`, and `dump_bundle` in `p2p-d/internal/p2p-d/app/command/v1/bundle/`: what is due, what is newer, what is refused, and what is saved.
+- [X] T021 [P] [US1] Write the operations `pull_bundle`, `load_bundle`, and `dump_bundle` in `p2p-d/internal/p2p-d/app/command/v1/bundle/`: what is due, what is newer, what is refused, and what is saved.
   - Lane: bundles
   - After: T011, T012, T013, T015, T016, T018, T020
   - Files: `p2p-d/internal/p2p-d/app/command/v1/bundle/`
@@ -282,7 +282,7 @@ Waits for: `snapshot`, `node-disk`, `objectstore`, `memory`, `health-d`, `settin
 
 Waits for: `common`, `contract`
 
-- [ ] T022 [P] [US1] Write the command `p2p` in `p2p-d/cmd/p2p/`, `p2p-d/internal/p2p-d/ports/v1/cli/`, `p2p-d/internal/p2p-d/app/command/v1/credential/`, and `p2p-d/internal/p2p-d/app/command/v1/policy/`: make passes and keys, and check a policy before it is published.
+- [X] T022 [P] [US1] Write the command `p2p` in `p2p-d/cmd/p2p/`, `p2p-d/internal/p2p-d/ports/v1/cli/`, `p2p-d/internal/p2p-d/app/command/v1/credential/`, and `p2p-d/internal/p2p-d/app/command/v1/policy/`: make passes and keys, and check a policy before it is published.
   - Lane: tool
   - After: T005, T007
   - Files: `p2p-d/cmd/p2p/`, `p2p-d/internal/p2p-d/ports/v1/cli/`, `p2p-d/internal/p2p-d/app/command/v1/credential/`, `p2p-d/internal/p2p-d/app/command/v1/policy/`, `p2p-d/internal/p2p-d/adapters/repos/v1/console/`, `p2p-d/internal/p2p-d/adapters/repos/v1/toolfiles/`, `p2p-d/internal/p2p-d/domain/v1/console/`, `p2p-d/internal/p2p-d/domain/v1/hostfile/`, `p2p-d/internal/common/commandline/`, `p2p-d/internal/common/exitcode/`
@@ -294,7 +294,7 @@ Waits for: `common`, `contract`
 
 Waits for: `declarations-d`
 
-- [ ] T023 [P] [US1] Write the Go package for apps in `p2p-d/pkg/guard/`, with a stand-in for tests in `p2p-d/pkg/guard/guardtest/`: the block runs only after the answer `true`, and each way to fail has a test that shows it stayed closed.
+- [X] T023 [P] [US1] Write the Go package for apps in `p2p-d/pkg/guard/`, with a stand-in for tests in `p2p-d/pkg/guard/guardtest/`: the block runs only after the answer `true`, and each way to fail has a test that shows it stayed closed.
   - Lane: guard
   - After: T002
   - Files: `p2p-d/pkg/guard/`
@@ -306,7 +306,7 @@ Waits for: `declarations-d`
 
 Waits for: `declarations-d`
 
-- [ ] T024 [P] [US1] Write the image with its scheduler in `p2p-d/deploy/`, and the make targets in `p2p-d/make/`: one container, a user without rights, and the stop signal goes to the service itself.
+- [X] T024 [P] [US1] Write the image with its scheduler in `p2p-d/deploy/`, and the make targets in `p2p-d/make/`: one container, a user without rights, and the stop signal goes to the service itself.
   - Lane: image-d
   - After: T002
   - Files: `p2p-d/deploy/`, `p2p-d/make/`, `p2p-d/Makefile`, `p2p-d/README.md`, `p2p-d/AGENTS.md`
@@ -359,7 +359,7 @@ Waits for: `declarations-m`, `common`
 
 Waits for: `declarations-m`, `bundle`
 
-- [ ] T028 [P] [US2] Write the lock in `p2p-m/internal/p2p-m/domain/v1/lock/`: access, versions, data sets in parts, revisions that notice every change of somebody else, and the space that it needs.
+- [X] T028 [P] [US2] Write the lock in `p2p-m/internal/p2p-m/domain/v1/lock/`: access, versions, data sets in parts, revisions that notice every change of somebody else, and the space that it needs.
   - Lane: lock
   - After: T003, T008
   - Files: `p2p-m/internal/p2p-m/domain/v1/lock/`
@@ -371,7 +371,7 @@ Waits for: `declarations-m`, `bundle`
 
 Waits for: `lock`
 
-- [ ] T029 [P] [US2] Write the state of p2p-m in `p2p-m/internal/p2p-m/domain/v1/registry/state.go` and `p2p-m/internal/p2p-m/domain/v1/registry/draft.go`: a change works on a draft, and nobody sees the draft before it is saved. The files of both parts come from the same state.
+- [X] T029 [P] [US2] Write the state of p2p-m in `p2p-m/internal/p2p-m/domain/v1/registry/state.go` and `p2p-m/internal/p2p-m/domain/v1/registry/draft.go`: a change works on a draft, and nobody sees the draft before it is saved. The files of both parts come from the same state.
   - Lane: state
   - After: T028
   - Files: `p2p-m/internal/p2p-m/domain/v1/registry/state.go`, `p2p-m/internal/p2p-m/domain/v1/registry/draft.go`, `p2p-m/internal/p2p-m/domain/v1/registry/shard.go`, `p2p-m/internal/p2p-m/domain/v1/registry/files.go`, `p2p-m/internal/p2p-m/domain/v1/registry/draftfiles.go`, `p2p-m/internal/p2p-m/domain/v1/registry/page.go`, `p2p-m/internal/p2p-m/domain/v1/registry/store.go`
@@ -383,7 +383,7 @@ Waits for: `lock`
 
 Waits for: `state`, `rights`
 
-- [ ] T030 [P] [US2] Write the rules for apps, locks, and access in `p2p-m/internal/p2p-m/domain/v1/registry/apps.go`, `p2p-m/internal/p2p-m/domain/v1/registry/locks.go`, and `p2p-m/internal/p2p-m/domain/v1/registry/associations.go`, and all limits in `p2p-m/internal/p2p-m/domain/v1/registry/limits.go`.
+- [X] T030 [P] [US2] Write the rules for apps, locks, and access in `p2p-m/internal/p2p-m/domain/v1/registry/apps.go`, `p2p-m/internal/p2p-m/domain/v1/registry/locks.go`, and `p2p-m/internal/p2p-m/domain/v1/registry/associations.go`, and all limits in `p2p-m/internal/p2p-m/domain/v1/registry/limits.go`.
   - Lane: rules
   - After: T027, T029
   - Files: `p2p-m/internal/p2p-m/domain/v1/registry/change.go`, `p2p-m/internal/p2p-m/domain/v1/registry/limits.go`, `p2p-m/internal/p2p-m/domain/v1/registry/apps.go`, `p2p-m/internal/p2p-m/domain/v1/registry/locks.go`, `p2p-m/internal/p2p-m/domain/v1/registry/associations.go`
@@ -395,14 +395,14 @@ Waits for: `state`, `rights`
 
 Waits for: `declarations-m`
 
-- [ ] T031 [P] [US2] Write the records of all changes in `p2p-m/internal/p2p-m/domain/v1/journal/`, without any value of an entry and without any secret.
+- [X] T031 [P] [US2] Write the records of all changes in `p2p-m/internal/p2p-m/domain/v1/journal/`, without any value of an entry and without any secret.
   - Lane: journal
   - After: T003
   - Files: `p2p-m/internal/p2p-m/domain/v1/journal/`
   - Covers: FR-048
   - Read: `contracts/records.md` 3. Fields: `ChangeRecord.kind`, `ChangeRecord.id`, `ChangeRecord.part`, `ChangeRecord.parts`, `ChangeRecord.time`, `ChangeRecord.credential`, `ChangeRecord.by_app`, `ChangeRecord.bundle`, `ChangeRecord.app`, `ChangeRecord.lock`, `ChangeRecord.version`, `ChangeRecord.data_set`, `ChangeRecord.shared_policy`, `ChangeRecord.access`, `ChangeRecord.metadata_key`, `ChangeRecord.action`, `ChangeRecord.locks`, `ChangeRecord.shared_policies`, `ChangeRecord.replace_all`, `ChangeRecord.added`, `ChangeRecord.changed`, `ChangeRecord.removed`, `ChangeRecord.unsure`
   - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/domain/v1/journal`
-- [ ] T032 [P] [US2] Write the comparison with the storage in `p2p-m/internal/p2p-m/domain/v1/installation/comparison.go`: every combination of storage, host, and `pending` has one result.
+- [X] T032 [P] [US2] Write the comparison with the storage in `p2p-m/internal/p2p-m/domain/v1/installation/comparison.go`: every combination of storage, host, and `pending` has one result.
   - Lane: journal
   - After: T031
   - Files: `p2p-m/internal/p2p-m/domain/v1/installation/comparison.go`, `p2p-m/internal/p2p-m/domain/v1/installation/pending.go`, `p2p-m/internal/p2p-m/domain/v1/installation/schedule.go`, `p2p-m/internal/p2p-m/domain/v1/installation/upkeep.go`
@@ -414,7 +414,7 @@ Waits for: `declarations-m`
 
 Waits for: `declarations-m`
 
-- [ ] T033 [P] [US2] Write the certificate in `p2p-m/internal/p2p-m/adapters/repos/v1/hostfiles/`, the file for a new key in `p2p-m/internal/p2p-m/adapters/repos/v1/toolfiles/`, the log in `p2p-m/internal/p2p-m/adapters/repos/v1/eventlog/`, and the questions to a person in `p2p-m/internal/p2p-m/adapters/repos/v1/console/`.
+- [X] T033 [P] [US2] Write the certificate in `p2p-m/internal/p2p-m/adapters/repos/v1/hostfiles/`, the file for a new key in `p2p-m/internal/p2p-m/adapters/repos/v1/toolfiles/`, the log in `p2p-m/internal/p2p-m/adapters/repos/v1/eventlog/`, and the questions to a person in `p2p-m/internal/p2p-m/adapters/repos/v1/console/`.
   - Lane: host-files
   - After: T003
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/hostfiles/`, `p2p-m/internal/p2p-m/adapters/repos/v1/toolfiles/`, `p2p-m/internal/p2p-m/adapters/repos/v1/eventlog/`, `p2p-m/internal/p2p-m/adapters/repos/v1/console/`
@@ -426,7 +426,7 @@ Waits for: `declarations-m`
 
 Waits for: `declarations-m`, `objectstore`
 
-- [ ] T034 [P] [US2] Write the files on the host in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/disk/` and the storage in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/storage/`, with one verdict for each answer of a write, and the deletion of unused files in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/removal/`.
+- [X] T034 [P] [US2] Write the files on the host in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/disk/` and the storage in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/storage/`, with one verdict for each answer of a write, and the deletion of unused files in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/removal/`.
   - Lane: disk
   - After: T003, T012
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/disk/`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/storage/`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/removal/`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/secret/`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/together/`
@@ -438,7 +438,7 @@ Waits for: `declarations-m`, `objectstore`
 
 Waits for: `disk`, `journal`
 
-- [ ] T035 [P] [US2] Write the steps of a save in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/save/commit.go`, and the log of changes in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/changelog/`: a stop at any step is finished later or changed nothing.
+- [X] T035 [P] [US2] Write the steps of a save in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/save/commit.go`, and the log of changes in `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/changelog/`: a stop at any step is finished later or changed nothing.
   - Lane: commit
   - After: T032, T034
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/save/commit.go`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/changelog/`
@@ -450,7 +450,7 @@ Waits for: `disk`, `journal`
 
 Waits for: `commit`, `state`, `snapshot`
 
-- [ ] T036 [P] [US2] Write the saving of p2p-m in `p2p-m/internal/p2p-m/adapters/repos/v1/state/repository.go`: the first waiting request leads the save for all, each new bundle is loaded like in a node, and at most one root goes out each second.
+- [X] T036 [P] [US2] Write the saving of p2p-m in `p2p-m/internal/p2p-m/adapters/repos/v1/state/repository.go`: the first waiting request leads the save for all, each new bundle is loaded like in a node, and at most one root goes out each second.
   - Lane: saving
   - After: T013, T029, T035
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/state/repository.go`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/start.go`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/host.go`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/save/queue.go`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/memory/`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/stage/`, `p2p-m/internal/p2p-m/adapters/repos/v1/state/lib/board/`
@@ -462,7 +462,7 @@ Waits for: `commit`, `state`, `snapshot`
 
 Waits for: `rules`
 
-- [ ] T037 [P] [US2] Write the thirteen operations for apps, locks, and associations in `p2p-m/internal/p2p-m/app/command/v1/apps/`, `p2p-m/internal/p2p-m/app/command/v1/locks/`, and `p2p-m/internal/p2p-m/app/command/v1/associations/`.
+- [X] T037 [P] [US2] Write the thirteen operations for apps, locks, and associations in `p2p-m/internal/p2p-m/app/command/v1/apps/`, `p2p-m/internal/p2p-m/app/command/v1/locks/`, and `p2p-m/internal/p2p-m/app/command/v1/associations/`.
   - Lane: access-operations
   - After: T030
   - Files: `p2p-m/internal/p2p-m/app/command/v1/apps/`, `p2p-m/internal/p2p-m/app/command/v1/locks/`, `p2p-m/internal/p2p-m/app/command/v1/associations/`
@@ -474,7 +474,7 @@ Waits for: `rules`
 
 Waits for: `declarations-m`, `ports-d`, `tool`
 
-- [ ] T038 [P] [US2] Write the public and the local port of p2p-m in `p2p-m/internal/p2p-m/ports/v1/http/`, and its command line in `p2p-m/internal/p2p-m/ports/v1/cli/`. A test compares both with the API file.
+- [X] T038 [P] [US2] Write the public and the local port of p2p-m in `p2p-m/internal/p2p-m/ports/v1/http/`, and its command line in `p2p-m/internal/p2p-m/ports/v1/cli/`. A test compares both with the API file.
   - Lane: ports-m
   - After: T003, T019, T022
   - Files: `p2p-m/internal/p2p-m/ports/v1/http/`, `p2p-m/internal/p2p-m/ports/v1/cli/`, `p2p-m/internal/common/requestbody/`, `p2p-m/internal/common/exitcode/`
@@ -486,7 +486,7 @@ Waits for: `declarations-m`, `ports-d`, `tool`
 
 Waits for: `declarations-m`, `settings-d`
 
-- [ ] T039 [P] [US2] Read `p2p-m.yml` in `p2p-m/internal/p2p-m/internalconfig/`, and name each wrong setting without its value. `p2p-m/config/p2p-m.example.yml` is the example.
+- [X] T039 [P] [US2] Read `p2p-m.yml` in `p2p-m/internal/p2p-m/internalconfig/`, and name each wrong setting without its value. `p2p-m/config/p2p-m.example.yml` is the example.
   - Lane: settings-m
   - After: T003, T015
   - Files: `p2p-m/internal/p2p-m/internalconfig/`, `p2p-m/config/p2p-m.example.yml`
@@ -508,7 +508,7 @@ Waits for: `declarations-m`, `settings-d`
 
 Waits for: `state`, `rights`, `rules`
 
-- [ ] T040 [P] [US3] Write the rules for versions, data, and shared policies in `p2p-m/internal/p2p-m/domain/v1/registry/versions.go`, `p2p-m/internal/p2p-m/domain/v1/registry/entries.go`, and `p2p-m/internal/p2p-m/domain/v1/registry/sharedpolicies.go`.
+- [X] T040 [P] [US3] Write the rules for versions, data, and shared policies in `p2p-m/internal/p2p-m/domain/v1/registry/versions.go`, `p2p-m/internal/p2p-m/domain/v1/registry/entries.go`, and `p2p-m/internal/p2p-m/domain/v1/registry/sharedpolicies.go`.
   - Lane: version-rules
   - After: T027, T029, T030
   - Files: `p2p-m/internal/p2p-m/domain/v1/registry/versions.go`, `p2p-m/internal/p2p-m/domain/v1/registry/check.go`, `p2p-m/internal/p2p-m/domain/v1/registry/entries.go`, `p2p-m/internal/p2p-m/domain/v1/registry/sharedpolicies.go`
@@ -520,7 +520,7 @@ Waits for: `state`, `rights`, `rules`
 
 Waits for: `version-rules`
 
-- [ ] T041 [P] [US3] Write the ten operations for versions and shared policies in `p2p-m/internal/p2p-m/app/command/v1/versions/` and `p2p-m/internal/p2p-m/app/command/v1/sharedpolicies/`, with the multipart form in `p2p-m/internal/common/policyform/`.
+- [X] T041 [P] [US3] Write the ten operations for versions and shared policies in `p2p-m/internal/p2p-m/app/command/v1/versions/` and `p2p-m/internal/p2p-m/app/command/v1/sharedpolicies/`, with the multipart form in `p2p-m/internal/common/policyform/`.
   - Lane: publishing
   - After: T040
   - Files: `p2p-m/internal/p2p-m/app/command/v1/versions/`, `p2p-m/internal/p2p-m/app/command/v1/sharedpolicies/`, `p2p-m/internal/common/policyform/`
@@ -542,7 +542,7 @@ Waits for: `version-rules`
 
 Waits for: `state`, `journal`, `rights`
 
-- [ ] T042 [P] [US4] Write what the host commands decide and say in `p2p-m/internal/p2p-m/domain/v1/installation/found.go` and `p2p-m/internal/p2p-m/domain/v1/installation/renewal.go`: after a restore, no old state replaces a newer one in silence.
+- [X] T042 [P] [US4] Write what the host commands decide and say in `p2p-m/internal/p2p-m/domain/v1/installation/found.go` and `p2p-m/internal/p2p-m/domain/v1/installation/renewal.go`: after a restore, no old state replaces a newer one in silence.
   - Lane: renewal
   - After: T027, T029, T032
   - Files: `p2p-m/internal/p2p-m/domain/v1/installation/found.go`, `p2p-m/internal/p2p-m/domain/v1/installation/renewal.go`, `p2p-m/internal/p2p-m/domain/v1/installation/host.go`
@@ -554,7 +554,7 @@ Waits for: `state`, `journal`, `rights`
 
 Waits for: `renewal`, `saving`
 
-- [ ] T043 [P] [US4] Write the host commands in `p2p-m/internal/p2p-m/app/command/v1/host/`, the operations for the scheduler in `p2p-m/internal/p2p-m/app/command/v1/upkeep/`, and the health check in `p2p-m/internal/p2p-m/app/command/v1/health/`.
+- [X] T043 [P] [US4] Write the host commands in `p2p-m/internal/p2p-m/app/command/v1/host/`, the operations for the scheduler in `p2p-m/internal/p2p-m/app/command/v1/upkeep/`, and the health check in `p2p-m/internal/p2p-m/app/command/v1/health/`.
   - Lane: host-operations
   - After: T036, T042
   - Files: `p2p-m/internal/p2p-m/app/command/v1/host/`, `p2p-m/internal/p2p-m/app/command/v1/upkeep/`, `p2p-m/internal/p2p-m/app/command/v1/health/`
@@ -576,7 +576,7 @@ Waits for: `renewal`, `saving`
 
 Waits for: `version-rules`, `saving`
 
-- [ ] T044 [P] [US5] Write the operations `read_data` and `change_data` in `p2p-m/internal/p2p-m/app/command/v1/entries/`, for owners and for programs with a data pass.
+- [X] T044 [P] [US5] Write the operations `read_data` and `change_data` in `p2p-m/internal/p2p-m/app/command/v1/entries/`, for owners and for programs with a data pass.
   - Lane: data-operations
   - After: T036, T040
   - Files: `p2p-m/internal/p2p-m/app/command/v1/entries/`
