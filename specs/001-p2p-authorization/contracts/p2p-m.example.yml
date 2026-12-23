@@ -27,7 +27,7 @@ certificate_key_file: /run/secrets/p2p/manage.key
 listen: 0.0.0.0:8444              # let only the network of the company reach it
 local_listen: 127.0.0.1:8082      # only for the scheduler on the same host. It must know this address.
 data_folder: /var/lib/p2p-m       # the copy that p2p-m compares with the storage. It must survive a restart.
-change_log: stdout                # where the log of changes goes. The other choices are the path of a file, or an address with https.
+change_log: stdout                # where the log of changes goes. stdout is only for a first try, because Docker deletes its oldest lines. In production, use the path of a file on a volume, such as /var/log/p2p/changes.jsonl, or an address with https.
 # change_log_token_file: /run/secrets/p2p/log-token   # the token for the receiver. Only together with an address with https in "change_log".
 # log_level: info                 # the default. The lowest level in the log for people: error, warn, info, or debug
 compare_interval: 1m              # how often p2p-m compares its copy with the storage

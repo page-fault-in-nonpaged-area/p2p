@@ -19,10 +19,10 @@ certificate_key_file: /run/secrets/p2p/node.key
 # Everything below is optional. The live lines show the defaults, except for the admin secret. Take away the "#" at the start of another line to use it.
 start_wait: 10s                   # how long the node looks for a newer bundle at its start, before it uses the saved one
 admin_secret_file: /run/secrets/p2p/admin      # without it, the node refuses to dump or load its bundle
-listen: 0.0.0.0:8443
+listen: 0.0.0.0:8443              # let only the network of the apps reach it
 local_listen: 127.0.0.1:8081      # only for the scheduler on the same host. It must know this address.
 data_folder: /var/lib/p2p-d       # the node saves its bundle here
-records: stdout                   # where the decision records go. The other choices are the path of a file, or an address with https.
+records: stdout                   # where the decision records go. The other choices are the path of a file, such as /var/log/p2p/records.jsonl, or an address with https. Docker deletes the oldest lines of stdout.
 # records_token_file: /run/secrets/p2p/records-token   # the token for the receiver. Only together with an address with https in "records".
 # log_level: info                 # the default. The lowest level in the log for people: error, warn, info, or debug
 limits:
