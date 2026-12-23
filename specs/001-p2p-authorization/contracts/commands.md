@@ -45,7 +45,7 @@ Example: `p2p pass app --secret-file /secure/a1.secret --out /secure/a1.pass`
 
 - No option and no word takes a secret. Reason: every user of the host can see arguments, and shells save them.
 - **An error text never repeats an argument,** except a path that an option names, and only after the check in the next point.
-- Before everything else, the program looks at all arguments. If any argument contains `p2p_as_`, `p2p_ap_`, `p2p_dp_`, `p2p_pp_`, `p2p_mk_`, `p2p_ad_`, or `p2p_sk_`, also in the form `--out=p2p_as_...`, the program ends with 2 and this text, with its own name in front: `p2p: A secret must not be an argument. Other people on this host can have seen it. Use stdin or --secret-file.`
+- Before everything else, the program looks at all arguments. If any argument contains `p2p_as_`, `p2p_ap_`, `p2p_dp_`, `p2p_pp_`, `p2p_mk_`, `p2p_ad_`, or `p2p_sk_`, also in the form `--out=p2p_as_...`, capital letters do not count, and the program ends with 2 and this text, with its own name in front: `p2p: A secret must not be an argument. Other people on this host can have seen it. Use stdin or --secret-file.`
 
 A command that needs a secret reads it like this:
 
