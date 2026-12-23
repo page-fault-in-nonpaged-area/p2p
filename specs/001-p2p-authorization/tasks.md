@@ -318,7 +318,7 @@ Waits for: `declarations-d`
 
 Waits for: `bundles`, `decision`, `ports-d`, `engine`, `tool`, `guard`, `image-d`
 
-- [ ] T025 [P] [US1] Prove the whole node in `p2p-d/internal/p2p-d/service/`: the program as a process with TLS, a load, questions through the guard, records, health, a restart, and every way to stop.
+- [X] T025 [P] [US1] Prove the whole node in `p2p-d/internal/p2p-d/service/`: the program as a process with TLS, a load, questions through the guard, records, health, a restart, and every way to stop.
   - Lane: service-d
   - After: T010, T017, T019, T021, T022, T023, T024
   - Files: `p2p-d/internal/p2p-d/service/`, `p2p-d/cmd/p2p-d/`

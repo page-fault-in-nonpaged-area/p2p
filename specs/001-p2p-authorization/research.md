@@ -3,8 +3,8 @@
 This document says what we chose, why, what we left out, and what nobody has checked. It gives no forms and no field names. The documents in the last column of the first table own those.
 
 - "Measured" means that a program ran. "Calculated" means that a program or a person computed it. "Read" means that it comes from a page or from source code. Everything else is a judgement.
-- All measurements are from 2026-12-22. The older ones ran on a shared Linux machine with 20 processors and 17 GB of memory. The tests of the finished code run on a second shared machine with 20 processors. Other work ran on both at the same time, so all times are rough.
-- "Finished" means that a part of p2p is built and tested alone. The complete programs do not run yet. Every time and size in the specification is a target.
+- All measurements are from 2026-12-22 and 2026-12-23. The older ones ran on a shared Linux machine with 20 processors and 17 GB of memory. The tests of the finished code run on a second shared machine with 20 processors. Other work ran on both at the same time, so all times are rough.
+- "Finished" means that a part of p2p is built and tested. Both complete programs run. A time or size in the specification is a target until `proof/RESULTS.md` has a result for it.
 - `decisions.md` has the reasons for the rules of p2p itself. This document has the reasons for how we build it.
 
 | # | Subject | Decision | Exact rules in |
@@ -34,7 +34,7 @@ All direct dependencies of the module `p2p-d`:
 
 | Module | Version | For |
 |---|---|---|
-| `go.starlark.net` | `v0.0.0-20261221180255-43101ead1d42` | policies. It comes with the engine, which is being built |
+| `go.starlark.net` | `v0.0.0-20261221180255-43101ead1d42` | policies |
 | `github.com/valyala/fasthttp` | v1.82.0 | HTTP server |
 | `github.com/fasthttp/router` | v1.5.4 | addresses of the HTTP server |
 | `github.com/go-json-experiment/json` | v1.27.2 | strict and canonical JSON |
@@ -118,9 +118,13 @@ p2p-m gets the shared code as a copy (section 13), and needs the same versions. 
 - *TLS in a proxy in front of the node:* FR-020 asks for encryption of all traffic to and from a node. A proxy would also be one more program to run.
 - *gRPC:* the project owner chose HTTP, and the API files fix it.
 
+**Proven since the first version of this page**
+- Both complete programs run as child processes in tests of their repositories, with TLS and the real commands. The tests cover each row of the table of behaviours, clients that never end, slow clients, and a stop at every moment.
+- After 1,000,000 connections one after the other, a node had 10 goroutines and 10 open files, and used 2 to 4 MB more memory.
+- A connection that a client opens early and does not use got a plain 408 after 5 seconds, and the client could take it for the answer to its first question. Both services now end such a connection without an answer (`config.md`, section 10).
+
 **Not verified**
 - p2p-d with TLS and records on against OPA with TLS and records on. This is the open question of SC-001.
-- The table of behaviours was tested with a first form of the server, with commands that only pretend to work. The real commands are being joined to it now.
 
 ## 3. Starlark pin and guards
 
@@ -147,10 +151,13 @@ p2p-m gets the shared code as a copy (section 13), and needs the same versions. 
 - *Another language, such as Rego or WebAssembly:* the project owner chose Starlark.
 - *One process for each policy with a memory limit of the system:* real memory limits, but each question would need a call into another process. Not measured.
 
+**Proven since the first version of this page**
+- The real engine with its guards for the pinned commit passes all sample cases of `policy-file.md`, and the cases with a number of steps that was calculated by hand.
+- `TestClosedListOfNames` and `TestClosedListOfMethods` compare the closed list with `starlark.Universe` and `AttrNames()`. An upgrade with a new built-in function therefore fails in the tests, and not on a node.
+- A policy that never ends stops about 28 ms after its limit of 100 ms. The slowest file of 256 KiB that agents made for this purpose needed 7.2 s to load.
+
 **Not verified**
-- The engine with its guards for the pinned commit is being built. The cost table and the default of 100,000 steps are proposals. The limits of loading are decided and fixed (`policy-file.md`, section 8, also has what they let in).
-- The sample cases of `policy-file.md`, and 113 cases with a number of steps that was calculated by hand, passed with a throwaway engine on the pinned commit. This proves that the cases agree with each other, and nothing about the real engine.
-- One built-in function without a guard can hang a node while it loads. A test must compare the closed list with `starlark.Universe` and `AttrNames()` at each upgrade.
+- The cost table and the default of 100,000 steps are judgements. The limits of loading are decided and fixed (`policy-file.md`, section 8, also has what they let in).
 - Hostile policies can still use much memory. `policy-file.md` calculates about 16 GB for 250 MiB of files made for this purpose. The specification accepts that a hostile policy can stop a node.
 
 ## 4. One compact block for each data set
@@ -202,11 +209,18 @@ Measured with the real node and the content of SC-011, with HTTP, TLS, records, 
 - *A database on the disk of the node:* a question would then wait for a file. A node must also answer with a broken disk (FR-051).
 - *A cache of answers:* it can save at most 0.7 µs, and it could keep a role that someone removed.
 
+**Memory of the final table.** Measured with the finished code and 1,000,000 entries, as the live heap after a collection:
+
+| Values | Memory for each entry |
+|---|---|
+| One of 15 lists of roles | 43 bytes |
+| Every value different, 9 bytes | 74 bytes |
+| Every value different, 40 bytes | 106 bytes |
+
+- Entry `i`, from 0 to 999,999, has a key with two (2) texts, 16 bytes together: `org-` with `i/100`, rounded down, in five (5) digits, and `i` in seven (7) digits. Example: entry 4,711 has `["org-00047","0004711"]`.
+- In the first row, its value is one (1) of the 15 lists that are not empty out of `billing-admin`, `viewer`, `accountant`, and `owner`. The bits of `i mod 15 + 1` choose the roles, the lowest bit for the first one.
+
 **Not verified**
-- The memory for each entry of the final block is not compared with the table above. The next measurements all use the same content, so that they can be compared:
-  - Entry `i`, from 0 to 999,999, has a key with two (2) texts, 16 bytes together: `org-` with `i/100`, rounded down, in five (5) digits, and `i` in seven (7) digits. Example: entry 4,711 has `["org-00047","0004711"]`.
-  - Its value is one (1) of the 15 lists that are not empty out of `billing-admin`, `viewer`, `accountant`, and `owner`. The bits of `i mod 15 + 1` choose the roles, the lowest bit for the first one.
-- Data sets in which nearly every value is different. The text of the values is then as large as the values together, and no value is shared.
 - SC-011 with a receiver of records that does not answer. The buffer for records can then hold up to 64 MiB more.
 
 ## 5. S3 client and its settings
@@ -252,7 +266,7 @@ Measured with the real node and the content of SC-011, with HTTP, TLS, records, 
 - Nothing ran against real S3 or R2, with or without the checksum.
 - Access of the host on a real cloud machine. Tests cover only keys from environment variables and a stand-in for the server that gives keys to a machine.
 - A PUT does not sign its content (`UNSIGNED-PAYLOAD`), so only TLS protects the bytes on their way. The first run against real storage must show that both accept this.
-- The SDK corrects its clock from the header `Date` of the storage. We read this, and did not test it with a wrong header.
+- The SDK corrects its clock from the header `Date` of the storage. The tests cover this only against a server of their own.
 - Licences and known weaknesses of the linked modules.
 
 ## 6. Conditional writes
@@ -292,8 +306,8 @@ A save whose end is not known is finished later only by `serve`, in the command 
 
 **Not verified**
 - The rows for S3 and R2 come from their pages. `p2p-m init` therefore tests the conditions on the real storage before it starts an installation (`commands.md`, section 3.4). It passed only against the test server.
-- A late PUT. The rule is reasoned and not run. A test must inject it.
 - The numbers of sends and the waits are judgements.
+- A PUT that arrives late comes only from a server of the tests, also in random histories. The rule held in all of them. Nobody has seen how often a real storage does this.
 
 ## 7. Test server for the storage
 
@@ -355,10 +369,12 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | PostgreSQL | Known to every team | A second service with credentials, a backup, and an outage of its own |
 | A message broker for bundles | Changes arrive at once | Nodes and p2p-m must meet only in the storage (principle IV) |
 
+**Proven since the first version of this page**
+- Tests stop a save at each request to the storage and at each step on the disk, end the complete program with SIGKILL at each of these points, and compare all rows of the table afterwards. No acknowledged change was lost, and no change was there by half.
+- With 10,000 locks and 20,000 versions, p2p-m keeps 39.5 MiB in memory. It starts in 0.48 s, and a small save needs 41 ms against a storage on the same machine.
+
 **Not verified**
-- The rules for saves and crashes are reasoned and not run. Only the queue of changes ran, in a first form: 200 requests at the same time needed two saves, and a change that failed or panicked left nothing behind.
-- Power loss on a real disk.
-- The memory of p2p-m with 10,000 apps and 10,000 locks.
+- Power loss on a real disk. The tests end the program, and not the machine.
 
 ## 9. Signature envelope
 
@@ -381,9 +397,12 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | JWS | It works too. Its header chooses the algorithm, and a reader must refuse all others. DSSE has no such choice |
 | TUF or Sigstore | Roles, expiry, or a public log. p2p has one signer, and a cut-off node must work without a time limit (FR-053) |
 
+**Proven since the first version of this page**
+- `keyid` decides nothing: a root with a wrong or empty `keyid` and a right signature passes (`internal/p2p-d/domain/v1/bundle/seal_test.go`).
+- Several agents attacked the signature, the passes, and the check value of revisions in the finished code. They found no way to forge one of them.
+
 **Not verified**
-- No security review of the signature, the passes, or the check value of revisions. One is needed before the first release.
-- `keyid` decides nothing. A test must show that a wrong `keyid` with a right signature still passes.
+- No person from outside has reviewed the signature, the passes, or the check value of revisions. This is needed before the first release.
 
 ## 10. Cutting data into parts
 
@@ -481,7 +500,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 
 **Not verified**
 - Speed of decisions with records on. Calculated from 261 bytes for each record: at 174,000 questions each second, the buffer bridges 1.4 seconds.
-- HTTPS delivery, files that somebody replaces while p2p writes, and the crash steps of p2p-m. They are being built.
+- A receiver of a real product. The tests cover HTTPS, stdout, pipes, files that somebody replaces while p2p writes, and the crash steps of p2p-m, each time with a receiver of their own.
 
 ## 13. Repositories
 
@@ -516,9 +535,12 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *The guard as a package of the root module:* every app would take over the Go version and the module list of the node.
 - *`go.work`:* the checker refuses it, and it hides a missing `require`.
 
+**Proven since the first version of this page**
+- The code checker accepts both whole repositories, with one exception. The released version 1.0.5 refuses digits in the application part of a state code. The project owner made an exception for this one point, and the next version allows them.
+- With a letter in place of the digit, the unchanged version 1.0.5 accepts both repositories too.
+
 **Not verified**
-- The code checker accepted trials of both repositories. The finished parts passed on copies with an empty main function or a stand-in for the service. The whole repositories with all parts have not passed yet.
-- The released version 1.0.5 of the checker refuses digits in the application part of a state code. The project owner made an exception for this one point, and the next version allows them.
+- The next version of the checker, because it is not released yet. Its present state of development accepts both repositories.
 
 ## 14. Comparison with OPA
 
@@ -623,9 +645,10 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *A commit or a branch for each lane:* the same as a copy, with more steps. Agents would then also write into Git.
 - *Agents that agree on formats while they build:* an agreement in a conversation is lost. A document and a sample stay.
 
-**Not verified**
-- 6 places on the test machine is a guess from its size.
-- How well the last lanes fit together. Most of them are still being built.
+**What we learned**
+- One test of an agent used all 12 GB of the test machine once. Since then, 5 lanes run at the same time, each with a limit for processors and time.
+- Joining the lanes was cheap where each lane owned its folders. It was expensive where two lanes changed the same function, and each such pair needed an agent that knew both.
+- The second agent of a lane found real mistakes in nearly every lane, also in lanes whose own tests all passed.
 
 ## 17. What must be measured, and what a bad result changes
 
@@ -711,5 +734,8 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *An ordinary cron with a loop over 60 seconds in a shell script:* it does the same with code of our own.
 - *The timers of Kubernetes:* steps of one minute, and a new container for each call.
 
+**Proven since the first version of this page**
+- Both images run with their scheduler as the README files say, for about 15 minutes in one test. After the end of the scheduler, the health check was degraded within the 60 seconds, and the service went on.
+
 **Not verified**
-- The images are being built. Nobody has yet run the scheduler and a real service together for a long time.
+- The scheduler and a service together for a day or longer. Fault 3 of SC-002 needs 20 hours.
