@@ -186,6 +186,7 @@ If the node cut something, `cut` names the fields, in the order `lock`, `caller`
 
 - `admin_secret_refused` also covers a missing secret and a node that has none, because the answer is the same.
 - The node makes the record of a dump before it sends the first byte of the dump. Someone who breaks the connection cannot hide the dump.
+- A load that waits while the program stops changes nothing, and has no record.
 - The node checks the admin secret before it reads the body of a load.
 - `time` is when the node checked the admin secret.
 

@@ -1678,8 +1678,10 @@ Rule: The team that runs p2p can change every number that this section calls a d
     - not ready
   - Degraded means that the node answers, but something needs attention. The node has at least one (1) of these problems:
     - it cannot save bundles
+    - its disk has less room than two (2) times the size of the bundle
     - it cannot read a bundle at its place in the storage
       - Examples: The storage does not answer, it refuses the key of the node, or it has no bundle there.
+    - its look for a new bundle has lasted more than thirty (30) seconds
     - it refused a bundle or a policy
     - its certificate has less than ten (10) percent of its lifetime left
       - Reason: Someone or something did not renew it, and apps soon refuse the connection (FR-020).
@@ -1699,6 +1701,8 @@ Rule: The team that runs p2p can change every number that this section calls a d
       - Example: Its certificate has less than ten (10) percent of its lifetime left.
       - Example: It cannot use a file with a secret.
       - Example: Its log of changes cannot send its records.
+      - Example: The storage did not save the last change.
+      - Example: A save or a comparison has lasted more than thirty (30) seconds.
       - Example: No scheduler has called it for sixty (60) seconds (FR-065).
       - The health check of p2p-m MUST also show when this certificate expires (FR-020).
     - Not ready means that p2p-m refuses every request (FR-056). The nodes continue to answer.
