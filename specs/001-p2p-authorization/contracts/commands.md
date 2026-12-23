@@ -642,6 +642,7 @@ p2p-m put its copy into the storage. Start p2p-m serve now.
 ```
 
 - `Lost` says `nothing` if no seen number is higher than the kept number, and the two sides do not have the same number with other content. Else it has the five (5) lines above. It counts only numbers that p2p-m can prove.
+- If p2p-m knows no number except the kept one, because the other side, the bundle in the storage, and `pending` have none and `--highest-on-nodes` is `0-0`, `Lost` has these two (2) lines: `unknown. p2p-m knows no other number. After a backup, every later change is lost.` and `After a backup, the master key of that time works again. Run p2p-m master-key before p2p-m serve.` Reason: nobody can check the word `nothing` then.
 - If `pending` holds a change, one more line comes after the two sides: `Not finished:              1766390400-4711, a change that nobody got an answer for`. If the number cannot be read, because `pending` is damaged, the line has the word `damaged` in its place.
 - If both sides have the same number, but not the same content, the next line is `The two sides have the same number, but not the same content.`
 - If the side that goes away has a wrong signature, the next line is `The side with the wrong signature can hold newer changes, which are then lost. Check check_keys in the config file first.`
@@ -653,9 +654,10 @@ Exit codes of both: 0, 1, 2, 4, 5, 6. After 6, the text says what to do (section
 1. Stop `serve`. Run the command without the option. Compare both numbers with every node.
 2. Read the dump of a node with a higher number before you go on: `curl --header @admin-header.txt https://node-1.example.com:8443/v1/bundle > dump.json`. The file `admin-header.txt` has the line `Authorization: Bearer <admin secret>`, so the secret is not an argument.
 3. Versions that someone published after the kept state are lost. Their teams publish them again, and name the new numbers in their code (FR-056). The current version of each lock is again the one of the kept state. The owner of each lock checks it (FR-064).
-4. After a restore, the old master key works again, and so does each app that someone deleted since the backup. Always run `p2p-m master-key` next, and then delete these apps again. Also run it after a `take-over` that follows an `init` with code 6, because nobody knows the master key then.
+4. After a restore, the old master key works again. So does each app that someone deleted since the backup, and each access that someone removed. Deleted locks, versions, and shared policies are back too. Always run `p2p-m master-key` next, and then delete and remove all of them again. The log of changes names them. Also run it after a `take-over` that follows an `init` with code 6, because nobody knows the master key then.
 5. A backup with an old signature needs the old key in `check_keys` (FR-057).
 6. Never run p2p-m on the old host again, or delete its data folder first. If it runs, it differs from the storage and refuses every request. Do not run `take-over` or `put-back` there, because the good p2p-m then refuses every request.
+7. A backup is a copy of the complete folder of `own_part`, made while p2p-m is stopped. Reason: during a change, the copy could get a root without its files. The nodes go on meanwhile. The bundle needs no copy, because both commands make it again.
 
 ---
 
@@ -708,7 +710,7 @@ p2p-d [--config <path>]
   1. It takes no new connection at both ports, and breaks off a `pull_bundle` and a `send_records` that run.
   2. It finishes the decisions, the dump, and the load that run. The ports have a maximum of 6 seconds for this. A request that still runs then ends without an answer, and the exit code is 1.
   3. It calls `send_records` once more itself. This last call also sends the records of the call that step 1 broke off (`records.md`, section 2.5). It works until the buffer is empty, for a maximum of 3 seconds. What is left then is lost, and does not change the exit code.
-- Both limits together are less than the 10 seconds that Docker waits. They are no settings (`config.md`, section 11).
+- Both limits together are less than the 10 seconds that Docker waits. They are no settings (`config.md`, section 10).
 - A load balancer can still send a question in the first moments. The guard then tries one (1) new connection (FR-026). In Kubernetes, a `preStop` hook with `sleep` and 5 seconds prevents this.
 - If a port stops working by itself, the whole program ends with 1. The last line of the log names this port. A panic in one (1) request does not end the program (`records.md`, section 5).
 

@@ -571,13 +571,15 @@ The documentation for teams shows this list (FR-009). Each of these runs without
 
 | Mistake | What happens | Safe way |
 |---|---|---|
-| `if input.facts["blocked"] == "false":` with a fact of the type `text` | `"False"` or `"no"` takes the other branch. The text `"false"` as a condition is true. | Declare the fact as `boolean`. |
+| `if input.facts["verified"]:` with a fact of the type `text` | Everyone gets in, because the text `"false"` counts as true. | Declare the fact as `boolean`. |
+| `if input.facts["blocked"] == "true": return False` with a fact of the type `text` | A blocked caller gets in if the app sends `"True"` or `"yes"`. | Declare the fact as `boolean`. |
 | `"admin" in role`, and `role` is a text | True for `"not-an-admin"`. | `role == "admin"`, or give the value the shape `list`. |
 | `return not data["blocked"].get(key)` | A caller without an entry gets in. This also happens if someone filled the data set with another kind of ID. | List who gets in, not who stays out. |
 | `value.get("suspended", False)` with a misspelled field | Nobody is ever suspended. | `value["suspended"]`, and make the field required in the contract. |
 | `role == "admin" or "owner"` as a condition | Always true. | `role in ["admin", "owner"]` |
 | `a or b and c` | Means `a or (b and c)`. | Write the brackets. |
 | `input.facts["amount"] < "500"` with a text | Compares bytes, so `"1000"` is less. | Declare `number`. |
+| `data["roles"].get((input.caller,), [])` for the things of an organization | An admin of one organization is an admin in every other one too. | Put the organization into the key: `(input.facts["organization"], input.caller)`. |
 
 ## 14. Samples
 

@@ -1504,9 +1504,14 @@ Rule: The team that runs p2p can change every number that this section calls a d
   - What the app changed stays. The log of changes shows it (FR-048).
   - The team of an app answers for its secret. A lost or leaked secret is the problem of this team.
   - The documentation MUST give this order for a lost or leaked secret:
-    1. Create a new app, and make it an owner of every lock that the old app owns.
-    2. Delete the old app.
-    3. Ask for access again at every other lock that the old app used.
+    1. Note every access of the old app.
+       - Reason: The deletion of the app also deletes this list.
+    2. Create a new app, and make it an owner of every lock that the old app owns.
+    3. Give the running program the pass of the new app.
+    4. Delete the old app.
+    5. Ask for access again at every other lock that the old app used.
+    6. After a leak, look for the changes of the thief, and undo them.
+       - Access, versions, and entries that the thief added stay after the deletion.
   - If the team cannot do this itself, the team with the master key does it.
     - This team MUST first check the request over a contact that does not come from p2p-m.
       - Reason: IDs are not secret, and names and metadata can imitate a team.
@@ -1773,6 +1778,7 @@ Rule: The team that runs p2p can change every number that this section calls a d
     4. Take the old key for checking from p2p-m too.
     5. Make a new backup.
        - Reason: p2p-m refuses a backup with the old signature.
+    - The contract of the settings has the times to wait, and the order after a loss.
 - **FR-058**: Config file of a node
   - A node MUST read its settings from one (1) YAML file with the name `p2p-d.yml`.
   - The file begins with these two (2) settings:

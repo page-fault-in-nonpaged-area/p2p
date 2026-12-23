@@ -687,6 +687,18 @@ Waits for: `together`
   - Proof: `go -C p2p/proof test -count=1 -run TestRealStorage ./e2e`
   - Kind: person
 
+### Lane `guides`
+
+Waits for: `service-m`, `image-d`
+
+- [X] T053 [P] Write the guides that the specification asks for: `p2p-m/docs/teams.md` for teams, `p2p-m/docs/operate.md` for the person who runs p2p, and `p2p-d/docs/policies.md` for authors of policies. A second person follows them with real programs, and uses nothing else.
+  - Lane: guides
+  - After: T024, T046
+  - Files: `p2p-m/docs/`, `p2p-d/docs/`, `p2p-m/README.md`, `p2p-d/README.md`
+  - Covers: FR-009, FR-025, FR-032, FR-033, FR-035, FR-039, FR-040, FR-041, FR-044, FR-056, FR-057, FR-060, FR-062, FR-064
+  - Read: every line of `spec.md` with `The documentation MUST`; `contracts/commands.md` 3.6; `contracts/config.md` 7; `contracts/policy-file.md` 13
+  - Proof: `test -s p2p-m/docs/teams.md`; `test -s p2p-m/docs/operate.md`; `test -s p2p-d/docs/policies.md`
+
 **Checkpoint**: Every success criterion has a report or a test, or an open point for the project owner.
 
 ---

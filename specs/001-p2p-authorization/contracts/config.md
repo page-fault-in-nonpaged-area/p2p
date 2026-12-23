@@ -232,6 +232,8 @@ Order for a new signing key, with these files (FR-057):
 4. Take the old key out of `check_keys` of p2p-m, and restart it.
 5. Make a new backup.
 
+**After a loss of the signing key**, the order is the same, except for one (1) thing. p2p-m does not start without the file, so in step 1 restart the nodes first, and put the new file into its place before you restart p2p-m. This start already signs with the new key. So note the number before it, from the health check of p2p-m or of a node.
+
 ## 8. Folders and places for records
 
 - **`data_folder`.** The service creates the folder with the right 0700 if it is missing. One process at a time uses it. The process holds a lock (`flock`) on the file `lock` in it until it ends. The commands `init`, `master-key`, `take-over`, and `put-back` take the same lock, so a person stops `p2p-m serve` first. The nodes continue to decide.

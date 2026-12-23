@@ -3024,7 +3024,10 @@ paths:
         - name: key
           in: query
           required: false
-          description: Only entries whose key starts with these texts, in this order.
+          description: |-
+            Only entries whose key starts with these texts, in this order.
+            - Each text is exactly one (1) part of the key.
+            - Example: `acme` does not find `acme2`.
           schema:
             type: array
             items:

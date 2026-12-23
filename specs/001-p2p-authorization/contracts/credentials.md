@@ -283,6 +283,7 @@ Rules for every repository that reads such a file:
 - A signature counts if one (1) of the check keys accepts it. The field `keyid` decides nothing.
 - Each installation has its own signing key. A node never has one.
 - After a leak, the order is the same. Until step 3, a node still accepts what the thief signs.
+- After a loss, the new file must be there before p2p-m restarts in step 1 (`config.md`, section 7).
 
 ## 9. The order in which p2p-m checks
 
