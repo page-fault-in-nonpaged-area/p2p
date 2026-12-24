@@ -25,3 +25,7 @@ The texts are in [specs/001-p2p-authorization](specs/001-p2p-authorization/), an
 | Run the proof yourself, also against a real storage | [proof/README.md](proof/README.md) |
 | Find a part of the code | [code-map.md](specs/001-p2p-authorization/contracts/code-map.md) |
 | Go on with the work | [workflow.md](specs/001-p2p-authorization/workflow.md) |
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The files of GitHub Spec Kit in `.specify` and `.claude/skills/speckit-*` are also under MIT, with their own [LICENSE](.specify/LICENSE).
