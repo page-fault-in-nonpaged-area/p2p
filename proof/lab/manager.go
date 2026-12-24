@@ -78,7 +78,12 @@ func (l *Lab) StartNode(name string, others Settings) *Node {
 
 func (m *Manager) Newest() string {
 	m.lab.t.Helper()
-	health, err := m.Health()
+	var health Health
+	var err error
+	Until(startLimit, func() bool {
+		health, err = m.Health()
+		return err == nil
+	})
 	m.lab.must(err)
 	return health.Bundle
 }
