@@ -4,7 +4,7 @@
 
 **Input**: [spec.md](./spec.md), with the reasons in [decisions.md](./decisions.md)
 
-**Status**: In work. [tasks.md](./tasks.md) has a tick for each finished part. The first goal is reached: a node in its image answers questions, and the guard opens a block only after a yes (User Story 1).
+**Status**: Both services, the command `p2p`, and the guard are built, and all six user stories work together. [tasks.md](./tasks.md) has a tick for each finished part. Five (5) tasks are open, and no code is missing for them: the ten rounds of the speed comparison with OPA (T049), the ten rounds of the faults (T051), a real storage (T052), 100 nodes at the same time (T054), and a review from outside (T055). [proof/RESULTS.md](../../proof/RESULTS.md) has the result for each success criterion.
 
 ## Summary
 
@@ -52,7 +52,7 @@ One choice carries the simplicity: no program does anything by itself. Everythin
 | IV. Decisions Continue Without the Management | A node saves its bundle on its own disk and starts from it. There is no address of p2p-m in its settings ([config.md](./contracts/config.md)). A dead scheduler makes a node degraded, and it goes on answering. | Pass |
 | V. Two Levels of Authority, and Secrets Shown Once | Only digests are stored. One function hides credentials in every text ([credentials.md](./contracts/credentials.md)). The local port has no credential, because only the host or the container can reach it, and it gives no data. | Pass |
 | VI. Small Surface | 4 and 26 operations as before. The periodic operations are not a part of the APIs. No database, no broker. | Pass |
-| VII. Measured Against OPA | The comparison is a program of its own, with its settings, policies, and questions. | Open until the comparison has run |
+| VII. Measured Against OPA | The comparison is a program of its own, with its settings, policies, and questions. [proof/RESULTS.md](../../proof/RESULTS.md) has a first measurement. | Open until the ten rounds of SC-001 have run on a quiet machine |
 
 ## Project Structure
 

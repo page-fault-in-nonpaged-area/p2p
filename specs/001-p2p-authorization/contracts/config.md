@@ -90,7 +90,7 @@ The kinds of values:
 
 - P is `runtime.GOMAXPROCS(0)` at the start of the node. In a container it follows the processor limit of the container.
 - The node lowers the limit for a lock to the total, and then the limit for a version to the limit for a lock. A file that sets only the total is therefore never wrong.
-- The three defaults with P are not measured. The checks for SC-001 and SC-003 have to confirm them.
+- The three defaults with P passed the check for SC-003. The ten rounds of SC-001 are open ([proof/RESULTS.md](../../../proof/RESULTS.md)).
 
 ## 4. Standalone node
 

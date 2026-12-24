@@ -124,7 +124,7 @@ p2p-m gets the shared code as a copy (section 13), and needs the same versions. 
 - A connection that a client opens early and does not use got a plain 408 after 5 seconds, and the client could take it for the answer to its first question. Both services now end such a connection without an answer (`config.md`, section 10).
 
 **Not verified**
-- p2p-d with TLS and records on against OPA with TLS and records on. This is the open question of SC-001.
+- The ten rounds of SC-001 on a quiet machine. Section 14 has a first measurement, with TLS and records on for both systems.
 
 ## 3. Starlark pin and guards
 
@@ -262,7 +262,7 @@ Measured with the real node and the content of SC-011, with HTTP, TLS, records, 
 
 **Price of looking for bundles.** 100 nodes that look every 5 seconds send 51.84 million GETs in 30 days. Calculated from the price lists: about 20.74 USD in S3 us-east-1 ([prices](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.csv)), and about 15.06 USD in R2 ([prices](https://developers.cloudflare.com/r2/pricing/)). We assume that an answer 304 costs a full GET. Neither page says so.
 
-**Licences and known weaknesses.** The two programs link 28 modules of others, most of them parts of the SDK. All licences are Apache 2.0, MIT, or BSD. Whoever hands out the images must add these licences and three (3) `NOTICE` files. `govulncheck` v1.11.0 found no known weakness in the two programs and in the guard on 2026-12-23.
+**Licences and known weaknesses.** The two programs link 28 modules of others, most of them parts of the SDK. All licences are Apache 2.0, MIT, or BSD. The images have these licences and three (3) `NOTICE` files in `/usr/share/licenses`. Whoever hands out a program without its image must add them. The licences of the Alpine packages and of supercronic are not there. `govulncheck` v1.11.0 found no known weakness in the two programs and in the guard on 2026-12-23.
 
 **Not verified**
 - Nothing ran against real S3 or R2, with or without the checksum.
@@ -500,7 +500,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *The log of changes in the storage:* the project owner decided that it is a log.
 
 **Not verified**
-- Speed of decisions with records on. Calculated from 261 bytes for each record: at 174,000 questions each second, the buffer bridges 1.4 seconds.
+- How long the buffer bridges a receiver that does not answer, at full load. Calculated from 261 bytes for each record: at 38,426 questions each second, about 6.7 seconds.
 - A receiver of a real product. The tests cover HTTPS, stdout, pipes, files that somebody replaces while p2p writes, and the crash steps of p2p-m, each time with a receiver of their own.
 
 ## 13. Repositories
@@ -551,7 +551,20 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - SC-001 compares with what a team would really run.
 - As a dependency, OPA would bring its modules into our build and could change our versions of others.
 
-**What we know so far.** A throwaway server with starlark-go against OPA over HTTP, with 4 processors each, and 5 pairs of runs:
+**The finished programs.** TLS, passes, and decision records are on, with 4 processors for each system, and three (3) pairs of runs:
+
+| System | Questions per second | Processor time for each | 99% of the answers within, at half of the load that OPA can take |
+|---|---|---|---|
+| p2p-d | 38,426 | 91 µs | 0.61 ms |
+| OPA with `GOGC=400` | 11,609 | 343 µs | 24 ms |
+| OPA with the default of Go | 8,709 | 457 µs | 37 ms |
+
+- This is a first measurement, and SC-001 is not proven with it. SC-001 wants ten rounds, and OPA must differ from itself by less than 5%. On our test machine, a virtual machine on the processor of a laptop, OPA differed from itself by up to 36%.
+- [proof/RESULTS.md](../../proof/RESULTS.md) has all checks and the times.
+
+**The processor of the test machine slows down.** After a pause, it is fast for about half a minute, and then it does about 70% of the work. A rate that somebody measures directly after a pause is therefore too high. The programs in `proof` warm up for 30 to 40 seconds before they measure.
+
+**Before the programs were finished.** A throwaway server with starlark-go against OPA over HTTP, with 4 processors each, and 5 pairs of runs:
 
 | Policy | OPA, questions per second | Starlark, questions per second | Ratio, 95% range |
 |---|---|---|---|
@@ -561,8 +574,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | The same 1,000 rules, one by one | 78,086 | 15,085 | 0.19 (0.18 to 0.21) |
 | OPA against itself | 62,412 | 62,518 | 1.00 (0.99 to 1.01) |
 
-- These numbers show what is possible. They do not show that SC-001 is met. The server used `net/http`, and TLS, decision records, and p2p-m were off.
-- We expect that TLS and records add time to both systems, so the ratio gets smaller. Nobody has measured it.
+- These numbers showed what is possible. The server used `net/http`, and TLS, decision records, and p2p-m were off.
 - Long lists of rules lose. The project owner accepted this, and SC-001 does not count it. We publish it all the same.
 - The slowest answers of OPA differed by up to 1.5 times from its own. The final runs need a machine without other work.
 
@@ -571,8 +583,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *Published numbers of others:* other machines and other policies.
 
 **Not verified**
-- SC-001 and SC-002 as a whole. Both are targets. The comparison with the real p2p-d is being built, and this section has none of its results.
-- Speed while data changes (check 4).
+- SC-001 and SC-002 with ten rounds each, and fault 3 with its hour. [proof/RESULTS.md](../../proof/RESULTS.md) says what ran.
 - Two more setups of OPA for 10,000 locks. Preparing them took more than five minutes, so we stopped.
 
 ## 15. Tests
@@ -589,7 +600,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | Measurement | SC-001, SC-002, SC-003, SC-005, SC-011 | the same, alone on the machine |
 
 **Tests run on a test machine, and never on the machine where the code is written.**
-- A script copies the repository there and runs the command. It gives out 6 places, so that many agents together do not overload the machine.
+- A script copies the repository there and runs the command. It gives out a few places, so that many agents together do not overload the machine.
 - The test machine has no C compiler, and the race detector needs one. The test programs with the race detector are therefore built on the other machine, and run on the test machine.
 - The machine is shared. A test must not depend on its speed. `testing/synctest` lets ten seconds pass without waiting.
 
@@ -601,6 +612,18 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | Contracts and entries | A valid value of 12,001 bytes against a wide contract took 8.2 seconds. It now takes 0.27 seconds |
 | Places for simultaneous decisions | A flood of questions for one lock made questions for another lock wait up to 15 ms at the 99th percentile. Now it is less than 0.07 ms |
 | Strict JSON, YAML, and credentials | Numbers such as `+1` were accepted. The bare tag `!` was accepted. A credential with one of two special letters was not hidden |
+| Client for the storage, with a real server | The library keeps a derived signing key for the ID of a key only. After a wrong secret with the right ID, it still refused the corrected file, until a restart or midnight |
+| Table of a data set | A value that somebody deleted could stay in the memory without a time limit. Now it is overwritten at once |
+| Complete node | A node that started without the lock on its folder could replace a newer saved bundle with its older one. A root that arrived damaged one time stayed refused |
+| Guard | An app that used its pass as the name of a fact saw the pass in the text of the error |
+| Large changes in p2p-m | 100 bodies of 1 MiB with `{}` in them, all at once, used up the memory. Now such a body waits for a place for large changes |
+| Both services | A connection that a client opened early and did not use got a 408. The client could take it for the answer to its first question |
+| Memory of one decision | Facts and small values of a table did not count. One decision could build up 97 MB with a limit of 4 MiB |
+| Contracts | 30 wrong contracts of 1 MiB at the same time needed 2.2 GB, and 100 of them ended a p2p-m with 2 GB. Now p2p-m decodes one large contract at a time, and 300 of them need less than 700 MB. A contract with deep objects stayed in memory with 18 times its size. Now it needs up to six times its size |
+| Policy files | A lone carriage return hid a line of code from a person who read the file in a terminal. A tab between lines with spaces put a line into another block than an editor showed. A name could have letters that nobody sees |
+| Client for the storage in p2p-m | One failed read could stop all saves for up to a minute. A lost file that could not be written again stopped the repair of other files |
+| A save that p2p-m made itself | It was built to end a warning after an outage. If the storage answered reads and refused writes, p2p-m then refused every request. We took it back, so the warning stays until the next change |
+| Change of all versions | It did the same work again for each version. With 21 versions, one change of 3,000 entries needed 1.2 s of processor time. Now it needs 0.2 s |
 
 **Rationale**
 - Two agents who never talk can each read the same sample. If both pass, their parts fit.
@@ -615,10 +638,10 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *Containers for each test:* slow, and many agents would share fixed ports.
 - *A required percentage of covered lines:* it says nothing about the case that is missing. Each requirement names its test instead.
 
-**Not verified**
-- How long all tests take together.
-- The parts together. Each finished part was tested alone, or with the finished parts that it needs.
-- The fuzz tests ran for 10 to 25 seconds each.
+**Proven since the first version of this page**
+- The parts work together. The programs in the folder `proof` of this repository start both services, several nodes, a storage, and a receiver of records as real programs. They ask for every operation, and see every state code of both APIs.
+- The 64 fuzz tests ran for one (1) minute each with states of the last day, together about 126 million inputs, and again for 30 seconds each with the finished code.
+- On the test machine, all tests of p2p-d take 70 seconds, and those of p2p-m 68 seconds.
 
 ## 16. How agents work together
 
@@ -657,13 +680,13 @@ Tests of other packages use a storage in memory behind the interface of the doma
 |---|---|---|
 | Cost of the guards with the pinned commit, and the 100,000 steps | with the engine, before the default is fixed | Lower costs in the table, or a higher default |
 | Memory for each entry of the final block | with the engine | Keep the measured layout with `[]byte` |
-| p2p-d against OPA with TLS and records | as soon as p2p-d answers questions | A profile first. The largest part decides what changes |
+| p2p-d against OPA with TLS and records, ten rounds | on a quiet machine | A profile first. The largest part decides what changes |
 | Conditions, 404, 409, and 429 on real R2 and S3 | before the first release | Correct the tables in `storage-format.md`, section 8 |
 | Memory of a real node with the content of SC-011, on a quiet machine and with records that wait. The first run needed 895 MB (section 4) | with the proof over both programs | Another memory limit, or smaller compiled policies |
 | Time of one PUT and one DELETE to real R2 and S3, for SC-005 | with real storage | More requests at the same time, or larger parts |
-| 13 seconds for an empty node | with real storage | More downloads at the same time, or larger parts |
-| 100 real nodes on one machine with 17 GB (SC-005) | with the proof over both programs | The runner refuses to start, and the check needs a larger machine |
-| Fault 3 and fault 6 of SC-002 | with the proof over both programs | Fault 3 takes 20 hours. Fault 6 needs a small file system that a person makes with root rights |
+| 13 seconds for an empty node with the 40,934 files of SC-011 | with real storage. `proof`, `TestStorage`, gives the time of one request | More downloads at the same time, or larger parts |
+| 100 real nodes on one machine (SC-005) | with the proof over both programs, and 17 GB of memory | The test measures how many nodes fit, runs that many, and says that the rest is not proven |
+| Fault 3 of SC-002, ten (10) times on each system | with the proof over both programs | It takes 20 hours |
 | Security review of passes, signatures, and revisions | before the first release | A new label or a new format number |
 | The scheduler with two calls each second, on a busy node | with the finished image | One call that does all due work |
 

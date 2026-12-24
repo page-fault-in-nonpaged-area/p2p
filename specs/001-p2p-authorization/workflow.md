@@ -56,6 +56,8 @@ Repeat this until no task is left.
    ```
 
    The same for `p2p-m`. After a change of the shared code, first run `make -C ../p2p-m shared`.
+
+   With version 1.0.5 of the code checker, `make standards` ends with an error, because it refuses the digit in the state codes (`p2pd`, `p2pm`). Every other error is a real one.
 6. **Tick and save.** Commit only if the project owner allowed commits.
 
    ```sh

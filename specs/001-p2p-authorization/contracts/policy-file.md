@@ -33,7 +33,7 @@ def evaluate(input, data):
 | `FACTS = {...}` | Required, exactly one (1) time. It declares the facts (FR-007). It can be `{}`. |
 | `DATA = [...]` | Declares the data sets that the policy reads (FR-007). Leave it out if the policy reads none. `DATA = []` means the same. |
 | `def evaluate(input, data):` | Required, exactly one (1) time, with exactly these two (2) parameter names, without defaults. p2p calls it for each question. |
-| everything else | Constants and helper functions, with any names. The order of all parts is free. |
+| everything else | Constants and helper functions. Their names have only plain letters, as below. The order of all parts is free. |
 
 Rules for the text of the file:
 
@@ -43,8 +43,12 @@ Rules for the text of the file:
   - These are: every control character except the tab and the line end, a carriage return without a line feed directly after it, `U+2028`, `U+2029`, `U+202A` to `U+202E`, and `U+2066` to `U+2069`.
   - Example: a terminal writes over the text in front of a lone carriage return, but the parser ends a line there and runs what follows.
   - A text in the code can have each of them as an escape, for example `"\r"` or `"\u202e"`.
-  - p2p allows letters that look like others, and characters that nobody can see inside a text or a comment, such as `U+200B` and `U+200D`, because authors write in many languages. Two (2) texts can therefore look the same and be different.
+  - Inside a text or a comment, p2p allows letters that look like others, and characters that nobody can see, such as `U+200B` and `U+200D`, because authors write in many languages. Two (2) texts can therefore look the same and be different.
   - p2p allows letters that run from right to left, and the marks `U+200E`, `U+200F`, and `U+061C`. A view can then show the parts of a line in another order than p2p runs them, for example two (2) numbers between two (2) such texts.
+- **Every name in the code has only the letters `a` to `z` and `A` to `Z`, the digits `0` to `9`, and `_` (chosen).** This is true for constants, functions, parameters, variables, named arguments, and names behind a dot. Reasons:
+  - starlark-go allows every letter of Unicode in a name. At least six (6) of them show as nothing or as a blank, for example `U+3164`. A name that nobody sees can then stand behind `return caller == "alice" or`, and the policy says yes to everyone.
+  - Some letters look like others. The Latin `a` and the Cyrillic `U+0430` make two (2) different names that look the same.
+  - Which characters are letters depends on the version of Go. Without this rule, p2p-m and a node of another release can judge the same file differently.
 - The lines of a file begin with tabs only, or with spaces only. Empty lines do not count, but comments, continued lines, and lines inside of a long text do. Reason: starlark-go counts a tab up to the next multiple of eight (8) columns, and many editors show it with four (4). A line can then seem to stand outside of an `if` that it belongs to.
 - It has 1 to 262,144 bytes (256 KiB) **(chosen)**. The space of the owner limits it too (FR-030).
 - It has a maximum of 100,000 parts **(chosen)**. A part is one (1) node that `syntax.Walk` of starlark-go visits. A name inside of nested functions counts one (1) part more for each function around it after the first. Reason: starlark-go keeps such a name for each of these functions.
@@ -417,6 +421,7 @@ These stages give only the texts about the policy. The texts about the contract 
 | `The code is not valid Starlark: <text>.` | every other mistake from the parser or the resolver of starlark-go. `<text>` is theirs and can change with an upgrade. p2p cuts it after 1,000 bytes. | theirs |
 | `The code has more than 100,000 parts.` | | 1 |
 | `A policy cannot import code with load.` | | of `load` |
+| `A name has the character U+0430. A name can only have the letters a to z and A to Z, digits, and _.` | a name with another character than those of section 1. The text names the first one with its number. For this name, it replaces the texts `The name X does not exist.`, `A policy cannot read .X.`, and `A policy cannot assign to .X.` | of the name |
 | `A policy cannot use X.` | `set`, `bytes`, a bytes literal (`X` is `bytes`), `getattr`, `hasattr`, `dir`, `while` | of the name |
 | `The name X does not exist.` | | of the name |
 | `The name X is defined two (2) times.` | two (2) assignments at the top level | of the second |

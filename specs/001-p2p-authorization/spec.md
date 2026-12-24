@@ -1,10 +1,8 @@
 # Feature Specification: p2p, Point-to-Point Permission Enforcement
 
-**Feature Branch**: `001-p2p-authorization` (not created yet)
-
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Built. [proof/RESULTS.md](../../proof/RESULTS.md) has the result for each success criterion
 
 **Input**: User description, shortened: a fast system like OPA that runs Starlark, in two parts. The first part answers questions from policies and input, matches or beats OPA in throughput and reliability, and has an API for questions and for updates of its policies. The second part is a management interface that sends bundles to the first part, built from locks and associations: teams create apps and locks, and an app associates with a lock. Before a guarded block of code runs, the code asks the first part with the identity of the caller and the lock. A small Go package does this.
 
@@ -2176,4 +2174,4 @@ Rule: This specification depends on these assumptions.
   - OPA v1.23.3 is the version to compare with. It was the current release on 2026-12-21.
 - **The default limits and time targets are proposals.**
   - They come from research.
-  - Nobody has measured them on p2p, which does not exist yet.
+  - Each of them is a target until [proof/RESULTS.md](../../proof/RESULTS.md) has a result for it.

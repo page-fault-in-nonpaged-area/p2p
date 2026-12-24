@@ -844,7 +844,7 @@ An app can save far more than the engine can. For a page with 50 rows, it can as
 
 ## Not verified
 
-- Every time, size and count in the specification is a target. None has been measured on p2p, which does not exist yet.
+- A time, size or count in the specification is a target until [proof/RESULTS.md](../../proof/RESULTS.md) has a result for it.
 - The app pass, the data pass, the publish pass and the signing of bundles have not had a security review.
 - Nothing was tested against R2 or S3.
 - No existing product that we found combines everything p2p does, as [above](#what-others-call-this-and-who-did-it-before). For the combination, there is no one else's experience to check the design against.

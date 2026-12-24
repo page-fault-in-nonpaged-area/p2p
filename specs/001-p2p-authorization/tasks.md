@@ -23,7 +23,7 @@
 | `Files` | The only files that this task can create or change. A name that ends with `/` means everything below it |
 | `Covers` | Requirements and success criteria |
 | `Read` | The documents that the task needs. Fields such as `Entity.field` are defined in `data-model.md` |
-| `Proof` | Commands that must pass |
+| `Proof` | Commands that must pass. Only `make standards` ends with an error with version 1.0.5 of the code checker, because it refuses the digit in the state codes |
 | `Kind` | Missing for ordinary work. `exclusive`: alone on the test machine, by the main session. `long`: runs for hours. `person`: needs the project owner |
 
 Only the main session ticks boxes, with `tools/tasks.py tick`, after somebody else checked the work.
@@ -625,7 +625,7 @@ Waits for: `access-operations`, `publishing`, `data-operations`, `host-operation
 
 Waits for: `service-d`, `service-m`
 
-- [ ] T047 [P] Prove both programs together in `p2p/proof/e2e/`, only from outside: a change over the API of p2p-m reaches the guard of an app, and every answer of both programs agrees with the API files.
+- [X] T047 [P] Prove both programs together in `p2p/proof/e2e/`, only from outside: a change over the API of p2p-m reaches the guard of an app, and every answer of both programs agrees with the API files.
   - Lane: together
   - After: T025, T046
   - Files: `p2p/proof/e2e/`
@@ -637,7 +637,7 @@ Waits for: `service-d`, `service-m`
 
 Waits for: `service-d`
 
-- [ ] T048 [P] Write the comparison with OPA in `p2p/proof/cmd/`, with the setups and the policies of both systems beside it: the same questions, the same data, TLS and records on both sides, pairs of runs in changing order, and the range of the result.
+- [X] T048 [P] Write the comparison with OPA in `p2p/proof/cmd/`, with the setups and the policies of both systems beside it: the same questions, the same data, TLS and records on both sides, pairs of runs in changing order, and the range of the result.
   - Lane: speed
   - After: T025
   - Files: `p2p/proof/cmd/`, `p2p/proof/opa/`, `p2p/proof/policies/`, `p2p/proof/question/`, `p2p/proof/tally/`, `p2p/proof/run.sh`
@@ -650,14 +650,14 @@ Waits for: `service-d`
   - Files: `p2p/proof/RESULTS.md`
   - Covers: SC-001
   - Read: `spec.md` Checks for SC-001
-  - Proof: `test -s p2p/proof/RESULTS.md`
+  - Proof: `grep -q '^| SC-001.*Passed' p2p/proof/RESULTS.md`
   - Kind: exclusive
 
 ### Lane `faults`
 
 Waits for: `together`
 
-- [ ] T050 Run the faults of SC-002 with real programs in `p2p/proof/faults/`: a slow, wrong, and missing storage, a full disk, killed programs, and a wrong clock.
+- [X] T050 Run the faults of SC-002 with real programs in `p2p/proof/faults/`: a slow, wrong, and missing storage, a full disk, killed programs, and a wrong clock.
   - Lane: faults
   - After: T047
   - Files: `p2p/proof/faults/`
@@ -665,23 +665,23 @@ Waits for: `together`
   - Read: `spec.md` Faults for SC-002
   - Proof: `go -C p2p/proof test -count=1 ./faults`
   - Kind: exclusive
-- [ ] T051 Run fault 3 of SC-002 for its full time with `p2p/proof/faults/`: ten times one hour without the storage on each of the two systems, 20 hours in all.
+- [ ] T051 Run every fault of SC-002 ten times on each of the two systems with `p2p/proof/faults/`, fault 3 for one hour each time. This takes about 24 hours.
   - Lane: faults
   - After: T050
   - Files: `p2p/proof/faults/`
   - Covers: SC-002
   - Read: `spec.md` Faults for SC-002
-  - Proof: `go -C p2p/proof test -count=1 -timeout 24h -run 'TestCompare/Fault03' ./faults -opa <program> -long -alone`
+  - Proof: `go -C p2p/proof test -count=1 -timeout 30h -run TestCompare ./faults -opa <program> -long -alone`
   - Kind: long
 
 ### Lane `real-storage`
 
 Waits for: `together`
 
-- [ ] T052 Run `p2p/proof/e2e/` against real R2 and S3 buckets, with keys from the project owner, and correct the tables in `storage-format.md` where a real answer differs.
+- [ ] T052 Run `p2p/proof/e2e/storage_test.go` against real R2 and S3 buckets, with keys from the project owner, and correct the tables in `storage-format.md` where a real answer differs.
   - Lane: real-storage
   - After: T047
-  - Files: `p2p/proof/e2e/`, `p2p/specs/001-p2p-authorization/contracts/storage-format.md`
+  - Files: `p2p/proof/e2e/storage_test.go`, `p2p/specs/001-p2p-authorization/contracts/storage-format.md`
   - Covers: FR-049, SC-005
   - Read: `contracts/storage-format.md` 8
   - Proof: `go -C p2p/proof test -count=1 -run TestStorage ./e2e -storage <file>`
@@ -698,6 +698,32 @@ Waits for: `service-m`, `image-d`
   - Covers: FR-009, FR-025, FR-032, FR-033, FR-035, FR-039, FR-040, FR-041, FR-044, FR-056, FR-057, FR-060, FR-062, FR-064
   - Read: every line of `spec.md` with `The documentation MUST`; `contracts/commands.md` 3.6; `contracts/config.md` 7; `contracts/policy-file.md` 13
   - Proof: `test -s p2p-m/docs/teams.md`; `test -s p2p-m/docs/operate.md`; `test -s p2p-d/docs/policies.md`
+
+### Lane `hundred-nodes`
+
+Waits for: `together`
+
+- [ ] T054 Run the delivery to 100 nodes at the same time with `p2p/proof/e2e/delivery_test.go`, on a machine with 17 GB of free memory and about 45 processors.
+  - Lane: hundred-nodes
+  - After: T047
+  - Files: `p2p/proof/e2e/delivery_test.go`
+  - Covers: SC-005
+  - Read: `p2p/proof/README.md`
+  - Proof: `go -C p2p/proof test -count=1 -timeout 60m -run TestDeliveryToAHundredNodes ./e2e -long -alone`
+  - Kind: person
+
+### Lane `outside-review`
+
+Waits for: `together`
+
+- [ ] T055 Let a person from outside of the project review the passes, the signatures, the secrets, and the check value of revisions, and write the result into `p2p/specs/001-p2p-authorization/review.md`.
+  - Lane: outside-review
+  - After: T047
+  - Files: `p2p/specs/001-p2p-authorization/review.md`
+  - Covers: FR-017, FR-040, FR-041, FR-057, FR-062, SC-008
+  - Read: `contracts/credentials.md`; `contracts/storage-format.md`; `research.md` 9
+  - Proof: `test -s p2p/specs/001-p2p-authorization/review.md`
+  - Kind: person
 
 **Checkpoint**: Every success criterion has a report or a test, or an open point for the project owner.
 
