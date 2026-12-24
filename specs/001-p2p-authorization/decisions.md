@@ -973,10 +973,20 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 
 **What it costs.** The team that runs the database gives these rights and takes them away. p2p-m cannot show who has them. A user with these rights sees and changes the locks of all teams, because the rights do not end at one lock.
 
+### Small differences in the answers
+
+**What.** We sent the same requests to p2p-m before and after this change. Apart from the decisions above, only these answers are different:
+
+- The facts of a policy in the answers about a lock have their fields in the order of the alphabet, and letters such as `<` stand there as they are. The meaning of the JSON is the same, and `show_policy` already gave this form.
+- An access that somebody gives while a request already runs does not count for this request. It gets a 403, and the next one passes.
+- Bytes that are no UTF-8 in the parameters `search` and `key` give a 400.
+
+**Why.** Programs that read JSON do not see the first difference. The other two are simpler to check in one transaction, and they never let anyone in.
+
 ## Not verified
 
 - A time, size or count in the specification is a target until [proof/RESULTS.md](../../proof/RESULTS.md) has a result for it.
 - The app pass, the data pass, the publish pass and the signing of bundles have not had a security review.
 - Nothing was tested against R2 or S3.
-- The decisions under [p2p-m on Postgres](#p2p-m-on-postgres) were tested with test programs and with a model. The rules of p2p-m did not run on these tables, and no change by hand went all the way to a node.
+- p2p-m on Postgres was tested only with Postgres in Docker, never with a managed database or in a Kubernetes cluster.
 - No existing product that we found combines everything p2p does, as [above](#what-others-call-this-and-who-did-it-before). For the combination, there is no one else's experience to check the design against.

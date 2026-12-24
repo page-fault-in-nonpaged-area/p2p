@@ -236,7 +236,7 @@ func withoutHealthChecks(log string) string {
 }
 
 func (p *Program) Health() (Health, error) {
-	client := &http.Client{Timeout: time.Second}
+	client := &http.Client{Timeout: callLimit}
 	defer client.CloseIdleConnections()
 	answer, err := client.Get(p.Local + "/health")
 	if err != nil {

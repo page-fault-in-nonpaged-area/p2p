@@ -75,6 +75,11 @@ func TestAnOlderCopyOfTheDatabase(t *testing.T) {
 	newest = m.Newest()
 	decides("after the right p2p-m brought the root back", newest, "403-03")
 	stopped("after the right p2p-m brought the root back")
+	if !lab.Until(patience, func() bool {
+		return slices.Equal(older.State.Rows("SELECT problem FROM bundle_release"), []string{"other_bundle"})
+	}) {
+		t.Fatal("the older copy does not see the root that came back")
+	}
 	m.Stop()
 
 	l.Storage.DeleteRoot()
