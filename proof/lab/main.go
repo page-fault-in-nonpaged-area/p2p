@@ -39,6 +39,9 @@ func Main(m *testing.M) int {
 }
 
 func build(folder string) error {
+	if _, err := server(); err != nil {
+		return err
+	}
 	path, err := exec.LookPath(gateway)
 	if err != nil {
 		return fmt.Errorf("the S3 server is missing: go install github.com/versity/versitygw/cmd/versitygw@v1.12.0")

@@ -53,6 +53,7 @@ const (
 	listedObjects  = 1100
 	manyEntries    = 100_000
 	removeRounds   = 5
+	groupOfPlace   = "bundle"
 	settingsLimit  = 64 << 10
 	accountLength  = 16
 	wrongClock     = time.Hour
@@ -70,19 +71,19 @@ const (
 	keyRefused = "401 or 403"
 	noObject   = "404 NoSuchKey"
 	conflict   = "409"
-	condition  = "412"
 	tooMany    = "429"
 	refused    = "another refusal"
 	unclear    = "no clear answer"
 )
 
+const testServer = "the test server versitygw, and no real storage"
+
 const settingsOfPlace = "It takes only endpoint, region, bucket, and credentials_file, each one time, and no folder."
 
 var (
-	storageFile = flag.String("storage", "", "run TestStorage against the two places in this file, and not against the storage of the lab")
+	storageFile = flag.String("storage", "", "run TestStorage against the place in this file, and not against the storage of the lab")
 
-	groupsOfPlaces = []string{"bundle", "own_part"}
-	formsOfPlace   = []struct {
+	formsOfPlace = []struct {
 		name, wanted string
 		form         *regexp.Regexp
 	}{
@@ -102,32 +103,20 @@ type place struct {
 	key      aws.Credentials
 }
 
-func readPlaces(path string) (places []place, mistakes []string) {
+func readPlace(path string) (place, []string) {
 	if !filepath.IsAbs(path) {
-		return nil, []string{"The path after -storage must begin with /."}
+		return place{}, []string{"The path after -storage must begin with /."}
 	}
 	groups := map[string]map[string]string{}
 	if problem := readSettings(path, &groups); problem != "" {
-		return nil, []string{"The file after -storage " + problem}
+		return place{}, []string{"The file after -storage " + problem}
 	}
-	for name := range groups {
-		if !slices.Contains(groupsOfPlaces, name) {
-			return nil, []string{"The file after -storage takes only the two groups bundle and own_part."}
-		}
-	}
-	for _, name := range groupsOfPlaces {
-		found, wrong := readPlace(name, groups[name])
-		places, mistakes = append(places, found), append(mistakes, wrong...)
-	}
-	if len(mistakes) == 0 && strings.EqualFold(places[0].settings["endpoint"], places[1].settings["endpoint"]) && places[0].settings["bucket"] == places[1].settings["bucket"] {
-		mistakes = []string{"own_part.bucket must be another bucket than bundle.bucket."}
-	}
-	return places, mistakes
-}
-
-func readPlace(name string, settings map[string]string) (place, []string) {
-	if len(settings) == 0 {
-		return place{}, []string{"The group " + name + " is missing."}
+	settings := groups[groupOfPlace]
+	switch {
+	case len(settings) == 0:
+		return place{}, []string{"The group bundle is missing in the file after -storage."}
+	case len(groups) > 1:
+		return place{}, []string{"The file after -storage takes only the group bundle."}
 	}
 	var mistakes []string
 	known := 0
@@ -138,20 +127,20 @@ func readPlace(name string, settings map[string]string) (place, []string) {
 		}
 		switch {
 		case value == "":
-			mistakes = append(mistakes, name+"."+setting.name+" is missing.")
+			mistakes = append(mistakes, "bundle."+setting.name+" is missing.")
 		case !setting.form.MatchString(value):
-			mistakes = append(mistakes, name+"."+setting.name+" must be "+setting.wanted+".")
+			mistakes = append(mistakes, "bundle."+setting.name+" must be "+setting.wanted+".")
 		}
 	}
 	if len(settings) > known {
-		mistakes = append(mistakes, name+" has a setting that does not belong here. "+settingsOfPlace)
+		mistakes = append(mistakes, "bundle has a setting that does not belong here. "+settingsOfPlace)
 	}
 	if len(mistakes) > 0 {
 		return place{}, mistakes
 	}
 	key, problem := readKey(settings["credentials_file"])
 	if problem != "" {
-		return place{}, []string{"The file of " + name + ".credentials_file " + problem}
+		return place{}, []string{"The file of bundle.credentials_file " + problem}
 	}
 	return place{settings, key}, nil
 }
@@ -226,7 +215,7 @@ func (p place) secrets() []string {
 	return words
 }
 
-func hiding(places []place, folder string) *strings.Replacer {
+func hiding(folder string, places ...place) *strings.Replacer {
 	var words []string
 	for _, p := range places {
 		for _, word := range p.secrets() {
@@ -311,8 +300,6 @@ func (a answer) meaning() string {
 		return same
 	case a.status == http.StatusNotFound && a.code == "NoSuchKey":
 		return noObject
-	case a.status == http.StatusPreconditionFailed:
-		return condition
 	case a.status == http.StatusConflict:
 		return conflict
 	case a.status == http.StatusTooManyRequests:
@@ -430,23 +417,12 @@ func causeOf(status int, err error) string {
 
 func (b *bucket) object(name string) *string { return aws.String(b.folder + name) }
 
-func (b *bucket) put(name string, body []byte, ifMatch string) answer {
+func (b *bucket) put(name string, body []byte) answer {
 	input := &s3.PutObjectInput{Bucket: &b.name, Key: b.object(name), ContentType: aws.String("application/octet-stream"), Body: bytes.NewReader(body)}
-	if ifMatch == "" {
-		input.IfNoneMatch = aws.String("*")
-	} else {
-		input.IfMatch = &ifMatch
-	}
-	var etag string
-	a := b.send(b.limit, func(ctx context.Context, options func(*s3.Options)) error {
-		output, err := b.client.PutObject(ctx, input, options)
-		if err == nil {
-			etag = aws.ToString(output.ETag)
-		}
+	return b.send(b.limit, func(ctx context.Context, options func(*s3.Options)) error {
+		_, err := b.client.PutObject(ctx, input, options)
 		return err
 	})
-	a.etag = etag
-	return a
 }
 
 func (b *bucket) get(name, known string) answer {
@@ -556,37 +532,49 @@ type proof struct {
 	*quiet
 	lab            *lab.Lab
 	kind, folder   string
-	places         []place
-	buckets, used  []*bucket
+	place          place
+	bucket         *bucket
+	used           bool
 	answers, steps []string
+}
+
+func newProof(t testing.TB) *proof {
+	return &proof{quiet: &quiet{TB: t, words: strings.NewReplacer()}, folder: "p2p-proof-" + strings.ToLower(rand.Text()[:8])}
+}
+
+func (p *proof) at(where place, kind string) {
+	p.place, p.kind, p.words = where, kind, hiding(p.folder, where)
+	p.print("\nThe folder of this run in the bucket: " + p.folder + "\n")
 }
 
 func TestStorage(t *testing.T) {
 	t.Parallel()
-	p := &proof{quiet: &quiet{TB: t, words: strings.NewReplacer()}, folder: "p2p-proof-" + strings.ToLower(rand.Text()[:8])}
+	p := newProof(t)
 	path, given := *storageFile, *storageFile != ""
 	if !given {
 		p.lab = lab.New(p)
 		path = p.lab.Write("places.yml", placesOf(t, p.lab, ""))
 	}
-	places, mistakes := readPlaces(path)
+	where, mistakes := readPlace(path)
 	if len(mistakes) > 0 {
 		t.Fatalf("Nothing was sent.\n%s", strings.Join(mistakes, "\n"))
 	}
-	p.kind, p.places, p.words = "the test server versitygw, and no real storage", places, hiding(places, p.folder)
 	var roots *x509.CertPool
 	if given {
-		p.kind, p.lab = places[0].kind(), lab.New(p)
+		p.at(where, where.kind())
+		p.lab = lab.New(p)
 	} else {
+		p.at(where, testServer)
 		roots = p.lab.Authority.Roots
 	}
-	for _, place := range places {
-		p.buckets = append(p.buckets, place.open(p.folder, roots))
+	if *small {
+		p.smallRun(smallLimit, roots)
+		return
 	}
-	p.print("\nThe folder of this run in both buckets: " + p.folder + "\n")
+	p.bucket = where.open(p.folder, roots)
 	t.Cleanup(p.report)
 	t.Cleanup(p.remove)
-	if p.bothBucketsWork() {
+	if p.bucketWorks() {
 		p.part("answers", p.answersOfTheStorage)
 		p.part("programs", p.programs)
 	}
@@ -603,17 +591,12 @@ func (p *proof) report() {
 
 func placesOf(t testing.TB, l *lab.Lab, endpoint string) string {
 	t.Helper()
-	groups := map[string]lab.Settings{}
-	for name, bucket := range map[string]string{"bundle": lab.Bundles, "own_part": lab.OwnPart} {
-		settings := l.Storage.WithoutGate()
-		delete(settings, "folder")
-		settings["bucket"] = bucket
-		if endpoint != "" {
-			settings["endpoint"] = endpoint
-		}
-		groups[name] = settings
+	settings := l.Storage.WithoutGate()
+	delete(settings, "folder")
+	if endpoint != "" {
+		settings["endpoint"] = endpoint
 	}
-	content, err := yaml.Marshal(groups)
+	content, err := yaml.Marshal(map[string]lab.Settings{groupOfPlace: settings})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,40 +605,38 @@ func placesOf(t testing.TB, l *lab.Lab, endpoint string) string {
 
 func (p *proof) print(text string) { fmt.Print(p.words.Replace(text)) }
 
-func (p *proof) bothBucketsWork() bool {
+func (p *proof) bucketWorks() bool {
 	const name = "first"
-	for i, b := range p.buckets {
-		for _, request := range []struct {
-			name    string
-			send    func() answer
-			allowed []string
-		}{
-			{"list objects", func() answer { _, a, _ := b.list(""); return a }, []string{written}},
-			{"write an object", func() answer { return b.put(name, []byte(name), "") }, []string{written}},
-			{"read an object", func() answer { return b.get(name, "") }, []string{written}},
-			{"delete an object", func() answer { time.Sleep(oneWriteEach); return b.delete(name) }, []string{written, noContent}},
-		} {
-			a := request.send()
-			if !slices.Contains(request.allowed, a.meaning()) {
-				p.Errorf("The bucket of %s: the first request to %s gets %s. Everything else is left out. Check the endpoint, the region, the bucket, the key, and its rights.", groupsOfPlaces[i], request.name, a.text())
-				return false
-			}
-			if request.name == "list objects" {
-				p.used = append(p.used, b)
-			}
+	b := p.bucket
+	for _, request := range []struct {
+		name    string
+		send    func() answer
+		allowed []string
+	}{
+		{"list objects", func() answer { _, a, _ := b.list(""); return a }, []string{written}},
+		{"write an object", func() answer { return b.put(name, []byte(name)) }, []string{written}},
+		{"read an object", func() answer { return b.get(name, "") }, []string{written}},
+		{"delete an object", func() answer { time.Sleep(oneWriteEach); return b.delete(name) }, []string{written, noContent}},
+	} {
+		a := request.send()
+		if !slices.Contains(request.allowed, a.meaning()) {
+			p.Errorf("The first request to %s gets %s. Everything else is left out. Check the endpoint, the region, the bucket, the key, and its rights.", request.name, a.text())
+			return false
 		}
+		p.used = true
 	}
 	return true
 }
 
 func (p *proof) remove() {
-	for i, b := range p.used {
-		if problem := b.empty(); problem != "" {
-			p.Errorf("The bucket of %s: %s. Delete the folder %s in this bucket by hand, as proof/README.md says.", groupsOfPlaces[i], problem, p.folder)
-			continue
-		}
-		p.print("The folder " + p.folder + " is empty now in the bucket of " + groupsOfPlaces[i] + ".\n")
+	if !p.used {
+		return
 	}
+	if problem := p.bucket.empty(); problem != "" {
+		p.Errorf("The bucket: %s. Delete the folder %s in this bucket by hand, as proof/README.md says.", problem, p.folder)
+		return
+	}
+	p.print("The folder " + p.folder + " is empty now in the bucket.\n")
 }
 
 func (b *bucket) empty() (problem string) {
@@ -701,130 +682,59 @@ func (p *proof) check(right bool, problem string) {
 }
 
 func (p *proof) answersOfTheStorage() {
-	files := *p.buckets[0]
+	files := *p.bucket
 	files.folder += "answers/"
 	roots := files
 	roots.limit = rootLimit
 	p.oneObject(&roots)
-	p.races(&roots)
 	p.fastWrites(&roots)
 	p.refusals(&roots)
 	p.pagesOfAList(&files)
 	p.manyFiles(&files)
 }
 
-func (p *proof) usableETag(a answer) bool {
-	p.Helper()
-	switch {
-	case a.meaning() != written:
-		p.Errorf("a PUT of a new object gets %s, so the cases after it are left out", a.text())
-	case a.etag == "":
-		p.Error("the storage gives no ETag for a PUT, so p2p cannot use If-Match")
-	case strings.HasPrefix(a.etag, "W/"):
-		p.Error("the storage gives a weak ETag for a PUT, and If-Match never fits a weak one")
-	default:
-		return true
-	}
-	return false
-}
-
 func (p *proof) oneObject(b *bucket) {
 	const name = "object"
 	one, two := []byte("one"), []byte("two")
-	first := p.want("PUT with If-None-Match: * of a new object", b.put(name, one, ""), written)
-	if !p.usableETag(first) {
+	if first := p.want("PUT of a new object", b.put(name, one), written); first.meaning() != written {
 		return
 	}
 	read := p.want("GET", b.get(name, ""), written)
-	p.check(read.etag == first.etag, "the ETag of the PUT is not the ETag of the next GET")
+	p.check(read.etag != "", "the storage gives no ETag for a GET, so every look of a node loads the root again")
 	p.check(bytes.Equal(read.body, one), "the GET has other bytes than the PUT")
-	p.want("GET with If-None-Match and the same ETag", b.get(name, first.etag), same)
+	p.want("GET with If-None-Match and the same ETag", b.get(name, read.etag), same)
 	time.Sleep(oneWriteEach)
-	second := p.want("PUT with If-Match and the right ETag", b.put(name, two, first.etag), written)
-	news := p.want("GET directly after it, with If-None-Match and the old ETag", b.get(name, first.etag), written)
-	p.check(second.etag != first.etag, "the new content has no new ETag")
-	p.check(bytes.Equal(news.body, two) && news.etag == second.etag, "a GET directly after a PUT does not give the new object")
-
-	p.refusedWrite("The same PUT again, so with an old ETag", b, name, two, first.etag)
-	p.refusedWrite("PUT with If-None-Match: * of an object that is there", b, name, one, "")
-	p.refusedWrite(`PUT with If-Match: "0", as p2p-m init sends it`, b, name, []byte("three"), `"0"`)
-	p.want("PUT with If-Match of a missing object", b.put("missing", two, first.etag), noObject, condition)
+	p.want("PUT of another content", b.put(name, two), written)
+	news := p.want("GET directly after it, with If-None-Match and the old ETag", b.get(name, read.etag), written)
+	p.check(news.etag != read.etag, "the new content has no new ETag")
+	p.check(bytes.Equal(news.body, two), "a GET directly after a PUT does not give the new object")
 	p.want("GET of a missing object", b.get("never-there", ""), noObject)
 	time.Sleep(oneWriteEach)
 	p.want("DELETE", b.delete(name), written, noContent)
 	p.want("GET after the DELETE", b.get(name, ""), noObject)
 	p.want("DELETE of a missing object", b.delete("never-there"), written, noContent, noObject)
 	time.Sleep(oneWriteEach)
-	p.want("PUT with If-None-Match: * after the DELETE", b.put(name, one, ""), written)
-}
-
-func (p *proof) refusedWrite(title string, b *bucket, name string, body []byte, ifMatch string) {
-	p.Helper()
-	time.Sleep(oneWriteEach)
-	before := b.get(name, "")
-	a := p.want(title, b.put(name, body, ifMatch), condition)
-	after := b.get(name, "")
-	switch {
-	case a.meaning() == written:
-		p.Errorf("%s: the storage ignores the condition, so two p2p-m could undo the changes of each other", title)
-	case after.etag != before.etag || !bytes.Equal(after.body, before.body):
-		p.Errorf("%s: the answer is %s, but the object is another one now", title, a.text())
-	}
-}
-
-func (p *proof) races(b *bucket) {
-	p.race(b, "race-for-a-new-object", "If-None-Match: *", "")
-	const name = "race-for-a-change"
-	first := b.put(name, []byte("before"), "")
-	if p.usableETag(first) {
-		time.Sleep(oneWriteEach)
-		p.race(b, name, "If-Match", first.etag)
-	}
-}
-
-func (p *proof) race(b *bucket, name, header, etag string) {
-	each(writers, func(int) answer { return b.get("never-there", "") })
-	answers := each(writers, func(i int) answer { return b.put(name, fmt.Appendf(nil, "writer %d", i), etag) })
-	title := fmt.Sprintf("%d writers at the same time with %s", writers, header)
-	p.row(title, counted(answers), slowest(answers))
-	notWritten := []string{condition, conflict, tooMany}
-	if etag != "" {
-		notWritten = append(notWritten, noObject)
-	}
-	var won []int
-	for i, a := range answers {
-		switch meaning := a.meaning(); {
-		case meaning == written:
-			won = append(won, i)
-		case !slices.Contains(notWritten, meaning):
-			p.Errorf("%s: a loser gets %s, and this does not say that nothing was written", title, a.text())
-		}
-	}
-	if len(won) != 1 {
-		p.Errorf("%s: %d writers won, and it must be one", title, len(won))
-		return
-	}
-	now := b.get(name, "")
-	p.check(string(now.body) == fmt.Sprint("writer ", won[0]) && now.etag == answers[won[0]].etag, title+": a GET directly after them does not give the object of the winner")
+	p.want("PUT after the DELETE", b.put(name, one), written)
 }
 
 func (p *proof) fastWrites(b *bucket) {
 	const name = "fast"
-	last := b.put(name, []byte("before"), "")
-	if !p.usableETag(last) {
+	last := b.put(name, []byte("before"))
+	if last.meaning() != written {
+		p.Errorf("a PUT of a new object gets %s, so the fast PUTs are left out", last.text())
 		return
 	}
 	time.Sleep(oneWriteEach)
-	etag, content := last.etag, "before"
+	content := "before"
 	var answers []answer
 	var refusedAt time.Time
 	works := time.Duration(0)
 	send := func() {
 		text := fmt.Sprint("write ", len(answers))
-		last = b.put(name, []byte(text), etag)
+		last = b.put(name, []byte(text))
 		answers = append(answers, last)
 		if last.meaning() == written {
-			etag, content = last.etag, text
+			content = text
 			if !refusedAt.IsZero() && works == 0 {
 				works = time.Since(refusedAt)
 			}
@@ -864,7 +774,7 @@ func (p *proof) refusals(b *bucket) {
 		options.Credentials = credentials.StaticCredentialsProvider{Value: key}
 	})
 	read := p.want("GET with a wrong secret", wrongSecret.get("object", ""), keyRefused)
-	write := p.want("PUT with a wrong secret", wrongSecret.put("refused", []byte("refused"), ""), keyRefused)
+	write := p.want("PUT with a wrong secret", wrongSecret.put("refused", []byte("refused")), keyRefused)
 	p.check(read.code != codeOfWrongClock && write.code != codeOfWrongClock, "for a wrong secret, p2p would look for a wrong clock")
 	p.check(b.get("refused", "").meaning() != written, "a PUT with a wrong secret wrote an object")
 	late := b.with(func(options *s3.Options) { options.HTTPSignerV4 = lateSigner{} })
@@ -921,8 +831,8 @@ func (p *proof) many(title string, count int, send func(i int) answer, done ...s
 func (p *proof) pagesOfAList(b *bucket) {
 	name := func(i int) string { return fmt.Sprintf("list/%04d", i) }
 	content := func(i int) []byte { return fmt.Append(nil, i) }
-	p.check(b.put("list-other", []byte("other"), "").meaning() == written, "the storage did not take an object beside the listed ones")
-	p.many("PUTs of tiny objects", listedObjects, func(i int) answer { return b.put(name(i), content(i), "") }, written, condition)
+	p.check(b.put("list-other", []byte("other")).meaning() == written, "the storage did not take an object beside the listed ones")
+	p.many("PUTs of tiny objects", listedObjects, func(i int) answer { return b.put(name(i), content(i)) }, written)
 	found, all, err := b.list("list/")
 	p.row(fmt.Sprintf("A list of %d objects", listedObjects), fmt.Sprintf("%s, %d objects in %d pages", all.text(), len(found), all.pages), all.took)
 	if err != nil {
@@ -952,7 +862,7 @@ func (p *proof) manyFiles(b *bucket) {
 		files[i], names[i] = newFile(fileSize)
 	}
 	read := make([][]byte, manyFiles)
-	p.many("PUTs of files with 100 KB", manyFiles, func(i int) answer { return b.put(names[i], files[i], "") }, written, condition)
+	p.many("PUTs of files with 100 KB", manyFiles, func(i int) answer { return b.put(names[i], files[i]) }, written)
 	p.many("GETs of files with 100 KB", manyFiles, func(i int) answer {
 		a := b.get(names[i], "")
 		read[i] = a.body
@@ -962,7 +872,7 @@ func (p *proof) manyFiles(b *bucket) {
 	p.many("DELETEs of files with 100 KB", manyFiles, func(i int) answer { return b.delete(names[i]) }, written, noContent, noObject)
 
 	large, name := newFile(largeFileSize)
-	p.want("PUT of 8 MB", b.put(name, large, ""), written)
+	p.want("PUT of 8 MB", b.put(name, large), written)
 	p.check(bytes.Equal(p.want("GET of 8 MB", b.get(name, ""), written).body, large), "the GET of 8 MB has other bytes than the PUT")
 }
 
@@ -1001,8 +911,8 @@ type running struct {
 
 func (p *proof) programs() {
 	folder := p.folder + "/p2p"
-	storage := lab.Settings{"bundle": p.places[0].forPrograms(folder)}
-	ofManager := lab.Settings{"own_part": p.places[1].forPrograms(folder), "compare_interval": nil, "log_level": "info"}
+	storage := lab.Settings{"bundle": p.place.forPrograms(folder)}
+	ofManager := lab.Settings{"log_level": "info"}
 	maps.Copy(ofManager, storage)
 	ofNode := lab.Settings{"poll_interval": nil, "start_wait": nil, "log_level": "info"}
 	maps.Copy(ofNode, storage)
@@ -1015,6 +925,7 @@ func (p *proof) programs() {
 	m.Publish(r.owner.Secret, r.lock, "Admins.", admins, false)
 	m.Fill(r.owner.Secret, r.lock, 1, "roles", role("1", "admin"), role("2", "helper"), role("3", "helper"))
 	m.Switch(r.owner.Secret, r.lock, 1)
+	p.step("The first bundle release", timed(func() { m.Release() }))
 	r.node = p.lab.NewNode("node", ofNode)
 	began := time.Now()
 	r.node.Launch()
@@ -1064,7 +975,7 @@ func (r *running) follow(c change) {
 	took := r.waitFor(r.node, c.question, c.output, since)
 	r.step(c.name+": until p2p-m answers", answered.Sub(began))
 	r.step(c.name+": until the node decides by it", took)
-	if took > mostNodesLimit {
+	if took > mostNodesLimit && (*alone || r.kind != testServer) {
 		r.Errorf("%s: SC-005 allows %s, and the node needed %s", c.name, mostNodesLimit, shown(took))
 	}
 }
@@ -1101,32 +1012,26 @@ func (r *running) emptyNode(settings lab.Settings) *lab.Node {
 func (r *running) stopAndStart(other *lab.Manager) {
 	m := r.manager
 	r.step("p2p-m stops", timed(m.Stop))
-	for text, host := range map[string]*lab.Manager{"There is an installation already.": m, "The storage holds an installation. Run p2p-m take-over.": other} {
+	for text, host := range map[string]*lab.Manager{"There is an installation already.": m, "This place holds the bundle of an installation. Use another folder, or the database that belongs to it.": other} {
 		ended := host.Command("yes\n", "init", "--out", filepath.Join(r.lab.Folder, "second-master"))
 		if ended.Code != refusedCode || !strings.Contains(ended.Err, text) {
 			r.Errorf("a second init on %s ends with the code %d and %s, wanted: %s", host.Name, ended.Code, ended.Err, text)
 		}
 	}
 	r.step("p2p-m starts again, until it is healthy", timed(func() { m.Start(); m.WaitHealth("healthy") }))
-	r.step("p2p-m lists its files in both buckets, and compares them", timed(func() {
-		if answer := m.CallLocal(lab.CleanStorage); answer.Status != http.StatusOK {
-			r.Errorf("the cleaning of the storage ends with %d %s", answer.Status, answer.Body)
-		}
-	}))
+	r.step("p2p-m lists its files, and compares them with its bundle", timed(m.CleanNow))
 	r.follow(change{"The current version switches back, after this start", ask(r.lock, "current", "5"), "true", true, func() { m.Switch(r.owner.Secret, r.lock, 1) }})
 }
 
 func (r *running) files(folder string) map[string]bool {
 	r.Helper()
+	found, _, err := r.bucket.list(strings.TrimPrefix(folder, r.folder+"/") + "/parts/")
+	if err != nil {
+		r.Fatal(err)
+	}
 	files := map[string]bool{}
-	for i, b := range r.buckets {
-		found, _, err := b.list(strings.TrimPrefix(folder, r.folder+"/") + "/parts/")
-		if err != nil {
-			r.Fatal(err)
-		}
-		for name := range found {
-			files[groupsOfPlaces[i]+" "+name] = true
-		}
+	for name := range found {
+		files[name] = true
 	}
 	return files
 }
@@ -1136,6 +1041,7 @@ func (r *running) deletedVersion(folder string) {
 	before := r.files(folder)
 	version := m.Publish(secret, r.lock, "One more.", rolesPolicy(rand.Text()), false)
 	m.Fill(secret, r.lock, version, "roles", role("1", rand.Text()))
+	m.Release()
 	added := r.files(folder)
 	maps.DeleteFunc(added, func(name string, _ bool) bool { return before[name] })
 	count := len(added)
@@ -1188,7 +1094,7 @@ func TestNothingNamesThePlace(t *testing.T) {
 		{map[string]string{"endpoint": "https://s3.example", "region": "auto", "bucket": "p2p-proof"}, aws.Credentials{}},
 	}
 	heard := &listener{TB: t}
-	q := &quiet{heard, hiding(places, folder)}
+	q := &quiet{heard, hiding(folder, places...)}
 	_, err := places[0].open("folder", nil).client.GetObject(t.Context(), &s3.GetObjectInput{Bucket: aws.String("team-bundles"), Key: aws.String("root")})
 	if err == nil || !strings.Contains(err.Error(), account) {
 		t.Fatalf("the error of the S3 library is %v, so this test proves nothing", err)
@@ -1230,48 +1136,48 @@ func TestFileWithThePlaces(t *testing.T) {
 		return name + ":\n  endpoint: https://s3.example\n  region: auto\n  bucket: " + bucket + "\n" + more
 	}
 	withKey := "  credentials_file: " + key + "\n"
-	bundle, own := group("bundle", "one", withKey), group("own_part", "two", withKey)
+	bundle := group("bundle", "one", withKey)
 	const (
 		form    = "The file after -storage is not YAML of the form that proof/README.md shows."
-		keyForm = "The file of own_part.credentials_file needs access_key_id and secret_access_key, and takes only session_token beside them."
+		missing = "The group bundle is missing in the file after -storage."
+		keyForm = "The file of bundle.credentials_file needs access_key_id and secret_access_key, and takes only session_token beside them."
 	)
-	ownWith := func(content string) string {
-		return bundle + group("own_part", "two", "  credentials_file: "+write(rand.Text(), content)+"\n")
+	keyWith := func(content string) string {
+		return group("bundle", "one", "  credentials_file: "+write(rand.Text(), content)+"\n")
 	}
 	tests := map[string]struct {
 		content string
 		wanted  []string
 	}{
-		"right":             {bundle + own, nil},
-		"token":             {ownWith("access_key_id: a\nsecret_access_key: b\nsession_token: c\n"), nil},
+		"right":             {bundle, nil},
+		"token":             {keyWith("access_key_id: a\nsecret_access_key: b\nsession_token: c\n"), nil},
 		"empty":             {"", []string{form}},
-		"one group":         {bundle, []string{"The group own_part is missing."}},
-		"another group":     {bundle + own + "more:\n  a: b\n", []string{"The file after -storage takes only the two groups bundle and own_part."}},
+		"no bundle":         {group("own_part", "two", withKey), []string{missing}},
+		"another group":     {bundle + group("own_part", "two", withKey), []string{"The file after -storage takes only the group bundle."}},
 		"no YAML":           {"bundle: [", []string{form}},
 		"a text":            {"bundle: secret", []string{form}},
 		"a group twice":     {bundle + bundle, []string{form}},
-		"too long":          {bundle + own + strings.Repeat("#", settingsLimit), []string{"The file after -storage has more than 64 KiB."}},
-		"folder":            {bundle + own + "  folder: dev\n", []string{"own_part has a setting that does not belong here. " + settingsOfPlace}},
-		"same bucket":       {bundle + group("own_part", "one", withKey), []string{"own_part.bucket must be another bucket than bundle.bucket."}},
-		"nothing right":     {bundle + "own_part:\n  endpoint: https://s3.example/two\n  region: EU\n  bucket: b\n  credentials_file: key.yml\n", []string{"own_part.endpoint must be https:// and the name of a host, without a path and without a slash at its end.", "own_part.region must be a name such as eu-central-1, or auto for R2.", "own_part.bucket must be the name of a bucket.", "own_part.credentials_file must be a path that begins with /."}},
-		"nothing there":     {bundle + "own_part:\n  region: auto\n", []string{"own_part.endpoint is missing.", "own_part.bucket is missing.", "own_part.credentials_file is missing."}},
-		"no encryption":     {strings.Replace(bundle, "https", "http", 1) + own, []string{"bundle.endpoint must be https:// and the name of a host, without a path and without a slash at its end."}},
-		"no key file":       {bundle + group("own_part", "two", "  credentials_file: /missing/key.yml\n"), []string{"The file of own_part.credentials_file does not exist."}},
-		"key without a key": {ownWith("access_key_id: a\n"), []string{keyForm}},
-		"key with more":     {ownWith("access_key_id: a\nsecret_access_key: b\nregion: c\n"), []string{keyForm}},
-		"empty token":       {ownWith("access_key_id: a\nsecret_access_key: b\nsession_token:\n"), []string{keyForm}},
-		"key with a space":  {ownWith("access_key_id: a\nsecret_access_key: b c\n"), []string{"The file of own_part.credentials_file has a value with a space or a character that is not visible ASCII."}},
+		"too long":          {bundle + strings.Repeat("#", settingsLimit), []string{"The file after -storage has more than 64 KiB."}},
+		"folder":            {bundle + "  folder: dev\n", []string{"bundle has a setting that does not belong here. " + settingsOfPlace}},
+		"nothing right":     {"bundle:\n  endpoint: https://s3.example/two\n  region: EU\n  bucket: b\n  credentials_file: key.yml\n", []string{"bundle.endpoint must be https:// and the name of a host, without a path and without a slash at its end.", "bundle.region must be a name such as eu-central-1, or auto for R2.", "bundle.bucket must be the name of a bucket.", "bundle.credentials_file must be a path that begins with /."}},
+		"nothing there":     {"bundle:\n  region: auto\n", []string{"bundle.endpoint is missing.", "bundle.bucket is missing.", "bundle.credentials_file is missing."}},
+		"no encryption":     {strings.Replace(bundle, "https", "http", 1), []string{"bundle.endpoint must be https:// and the name of a host, without a path and without a slash at its end."}},
+		"no key file":       {group("bundle", "one", "  credentials_file: /missing/key.yml\n"), []string{"The file of bundle.credentials_file does not exist."}},
+		"key without a key": {keyWith("access_key_id: a\n"), []string{keyForm}},
+		"key with more":     {keyWith("access_key_id: a\nsecret_access_key: b\nregion: c\n"), []string{keyForm}},
+		"empty token":       {keyWith("access_key_id: a\nsecret_access_key: b\nsession_token:\n"), []string{keyForm}},
+		"key with a space":  {keyWith("access_key_id: a\nsecret_access_key: b c\n"), []string{"The file of bundle.credentials_file has a value with a space or a character that is not visible ASCII."}},
 	}
 	for name, test := range tests {
-		places, mistakes := readPlaces(write("places.yml", test.content))
+		found, mistakes := readPlace(write("places.yml", test.content))
 		if !slices.Equal(mistakes, test.wanted) {
 			t.Errorf("%s: got %q, wanted %q", name, mistakes, test.wanted)
 		}
-		if name == "right" && places[1].key.SecretAccessKey != "0123" {
-			t.Errorf("the secret is %q", places[1].key.SecretAccessKey)
+		if name == "right" && found.key.SecretAccessKey != "0123" {
+			t.Errorf("the secret is %q", found.key.SecretAccessKey)
 		}
 	}
-	if _, mistakes := readPlaces("places.yml"); !slices.Equal(mistakes, []string{"The path after -storage must begin with /."}) {
+	if _, mistakes := readPlace("places.yml"); !slices.Equal(mistakes, []string{"The path after -storage must begin with /."}) {
 		t.Errorf("a relative path gives %q", mistakes)
 	}
 }
@@ -1280,44 +1186,58 @@ func TestTheProofSendsWhatP2PSends(t *testing.T) {
 	t.Parallel()
 	l := lab.New(t)
 	m := l.NewManager("manage", nil)
+	n := l.NewNode("node", nil)
 	var mutex sync.Mutex
-	sent := map[string]map[string]bool{}
-	record := func(kinds map[string]bool) {
-		m.Storage.Set(func(r lab.Request) lab.Act {
+	sent := map[string]map[string]bool{"p2p": {}, "proof": {}}
+	record := func(sender string, gate *lab.Gate) {
+		gate.Set(func(r lab.Request) lab.Act {
 			mutex.Lock()
 			defer mutex.Unlock()
-			kinds[formOf(r)] = true
+			sent[sender][formOf(r)] = true
 			return lab.Act{}
 		})
 	}
-	for _, sender := range []string{"p2p", "proof"} {
-		sent[sender] = map[string]bool{}
-	}
-	places, mistakes := readPlaces(l.Write("places.yml", placesOf(t, l, m.Storage.URL)))
-	if len(mistakes) > 0 {
-		t.Fatal(mistakes)
-	}
-	record(sent["proof"])
-	b := places[0].open("proof", l.Authority.Roots)
-	first := b.put("object", []byte("one"), "")
-	b.put("object", []byte("two"), first.etag)
-	b.get("object", "")
-	b.get("object", first.etag)
+	own := l.Storage.NewGate("own")
+	record("proof", own)
+	record("p2p", m.Storage)
+	record("p2p", n.Storage)
+	where := placeAt(t, l, own.URL)
+	b := where.open("proof", l.Authority.Roots)
+	b.put("object", []byte("one"))
+	b.get("object", b.get("object", "").etag)
 	b.delete("object")
 	b.list("")
 
-	record(sent["p2p"])
 	m.Init()
 	m.Start()
 	m.WaitHealth("healthy")
-	m.CallLocal(lab.CleanStorage)
+	owner := m.NewApp("owner")
+	lock := m.NewLock(owner.Secret, "Bills")
+	m.Publish(owner.Secret, lock, "Admins.", admins, false)
+	n.Start()
+	n.WaitBundle(m.Release())
+	m.Must("000g-200-01", lab.Call{Method: http.MethodDelete, Path: "/v1/locks/" + lock + "/policy/1", Credential: owner.Secret})
+	n.WaitBundle(m.Release())
+	l.Storage.MakeOlder(olderThanFiles)
+	m.CleanNow()
 	if !lab.Until(patience, func() bool {
 		mutex.Lock()
 		defer mutex.Unlock()
 		return maps.Equal(sent["p2p"], sent["proof"])
 	}) {
+		mutex.Lock()
+		defer mutex.Unlock()
 		t.Errorf("p2p sends\n%s\nand the proof sends\n%s", strings.Join(slices.Sorted(maps.Keys(sent["p2p"])), "\n"), strings.Join(slices.Sorted(maps.Keys(sent["proof"])), "\n"))
 	}
+}
+
+func placeAt(t testing.TB, l *lab.Lab, endpoint string) place {
+	t.Helper()
+	where, mistakes := readPlace(l.Write("places.yml", placesOf(t, l, endpoint)))
+	if len(mistakes) > 0 {
+		t.Fatal(mistakes)
+	}
+	return where
 }
 
 func formOf(r lab.Request) string {
@@ -1339,10 +1259,10 @@ func formOf(r lab.Request) string {
 func TestTheProofKnowsAWrongStorage(t *testing.T) {
 	t.Parallel()
 	l := lab.New(t)
-	object, races, list, files := (*proof).oneObject, (*proof).races, (*proof).pagesOfAList, (*proof).manyFiles
+	object, list, files := (*proof).oneObject, (*proof).pagesOfAList, (*proof).manyFiles
 	first := func(p *proof, b *bucket) {
-		p.buckets = []*bucket{b}
-		p.check(p.bothBucketsWork(), "the first requests fail")
+		p.bucket = b
+		p.check(p.bucketWorks(), "the first requests fail")
 	}
 	turned := func(from, to int) lab.Rule {
 		return changing(func(_ lab.Request, reply *lab.Reply) {
@@ -1359,24 +1279,13 @@ func TestTheProofKnowsAWrongStorage(t *testing.T) {
 		work          func(p *proof, b *bucket)
 		error, answer string
 	}{
-		"like R2, one object":     {likeR2(time.Second), object, "", "| PUT with If-Match of a missing object | 412 PreconditionFailed |"},
-		"like R2, races":          {likeR2(time.Second), races, "", "429 TooManyRequests"},
+		"like R2, one object":     {likeR2(time.Second), object, "", "| PUT after the DELETE | 200 |"},
 		"like R2, fast":           {likeR2(time.Second), (*proof).fastWrites, "", "| From the first 429 until a PUT works again | 200 |"},
 		"like R2, refusals":       {likeR2(time.Second), (*proof).refusals, "", "| GET from a bucket that does not exist | 404 NoSuchBucket |"},
 		"like R2, first requests": {likeR2(time.Second), first, "", ""},
 		"one write in a minute":   {likeR2(time.Minute), (*proof).fastWrites, "takes no PUT within the 3 sends", "after 2 pauses of one second | 429 TooManyRequests (wrong) |"},
-		"no If-None-Match":        {ignoring(l, "If-None-Match"), object, "PUT with If-None-Match: * of an object that is there: the storage ignores the condition", "200 (wrong)"},
-		"no If-Match":             {ignoring(l, "If-Match"), object, "so with an old ETag: the storage ignores the condition", "200 (wrong)"},
-		"races, no If-None-Match": {ignoring(l, "If-None-Match"), races, "If-None-Match: *: 10 writers won", "10 x 200"},
-		"races, no If-Match":      {ignoring(l, "If-Match"), races, "with If-Match: 10 writers won", "10 x 200"},
-		"two winners":             {twoWinners(), races, "2 writers won, and it must be one", "2 x 200, 8 x 412"},
-		"nobody wins":             {turned(200, 429), races, "0 writers won", "1 x 429"},
-		"losers with 409":         {turned(412, 409), races, "", "1 x 200, 9 x 409"},
-		"losers with 500":         {turned(412, 500), races, "does not say that nothing was written", "9 x 500"},
 		"an old GET":              {oneOldGET(), object, "a GET directly after a PUT does not give the new object", "304 (wrong)"},
-		"an old GET after a race": {oneOldGET(), races, "does not give the object of the winner", "1 x 200"},
-		"no ETag":                 {etag(func(string) string { return "" }), object, "gives no ETag for a PUT", "200"},
-		"a weak ETag":             {etag(func(etag string) string { return "W/" + etag }), object, "gives a weak ETag for a PUT", "200"},
+		"no ETag":                 {etag(func(string) string { return "" }), object, "gives no ETag for a GET", "200"},
 		"no first write":          {turned(200, 403), object, "the answer is 403 Forbidden, and p2p needs 200 here", "(wrong)"},
 		"404 for no change":       {turned(304, 404), object, "GET with If-None-Match and the same ETag: the answer is 404", "(wrong)"},
 		"404 without a code":      {turned(404, 404), object, "GET of a missing object: the answer is 404 NotFound, and p2p needs 404 NoSuchKey here", "(wrong)"},
@@ -1392,14 +1301,11 @@ func TestTheProofKnowsAWrongStorage(t *testing.T) {
 	for name, test := range tests {
 		gate := l.Storage.NewGate(strings.ReplaceAll(name, " ", "-"))
 		gate.Set(test.rule)
-		places, mistakes := readPlaces(l.Write("places.yml", placesOf(t, l, gate.URL)))
-		if len(mistakes) > 0 {
-			t.Fatal(mistakes)
-		}
+		where := placeAt(t, l, gate.URL)
 		group.Go(func() {
 			heard := &listener{TB: t}
-			p := &proof{quiet: &quiet{heard, hiding(places, "p2p-proof-1a2b3c4d")}}
-			test.work(p, places[0].open("answers"+rand.Text(), l.Authority.Roots))
+			p := &proof{quiet: &quiet{heard, hiding("p2p-proof-1a2b3c4d", where)}}
+			test.work(p, where.open("answers"+rand.Text(), l.Authority.Roots))
 			errors, rows := heard.heard.String(), strings.Join(p.answers, "")
 			if (test.error == "") != (errors == "") || !strings.Contains(errors, test.error) || !strings.Contains(rows, test.answer) {
 				t.Errorf("%s: the errors are %s, and the rows are\n%s", name, errors, rows)
@@ -1434,41 +1340,11 @@ func likeR2(pause time.Duration) lab.Rule {
 			}
 			last[r.Object] = time.Now()
 		}
-		return lab.Act{Change: func(reply *lab.Reply) {
-			if r.Method == http.MethodPut && reply.Status == http.StatusNotFound {
-				failing(http.StatusPreconditionFailed, "PreconditionFailed").Change(reply)
-			}
-		}}
+		return lab.Act{}
 	}
 }
 
-func written200(r lab.Request, reply *lab.Reply) {
-	reply.Status, reply.Body = http.StatusOK, nil
-	reply.Header.Set("Etag", etagOf(r.Body))
-}
-
 func etagOf(body []byte) string { return fmt.Sprintf(`"%x"`, md5.Sum(body)) }
-
-func ignoring(l *lab.Lab, condition string) lab.Rule {
-	return changing(func(r lab.Request, reply *lab.Reply) {
-		if r.Method == http.MethodPut && r.Header.Get(condition) != "" && reply.Status != http.StatusOK {
-			l.Storage.Put(r.Bucket, r.Object, r.Body)
-			written200(r, reply)
-		}
-	})
-}
-
-func twoWinners() lab.Rule {
-	var lied sync.Map
-	return changing(func(r lab.Request, reply *lab.Reply) {
-		if reply.Status != http.StatusPreconditionFailed {
-			return
-		}
-		if _, already := lied.LoadOrStore(r.Object, true); !already {
-			written200(r, reply)
-		}
-	})
-}
 
 func oneOldGET() lab.Rule {
 	type object struct{ before, now []byte }
@@ -1523,15 +1399,12 @@ func TestTheProofDeletesOnlyItsFolder(t *testing.T) {
 	t.Parallel()
 	l := lab.New(t)
 	gate := l.Storage.NewGate("deletions")
-	places, mistakes := readPlaces(l.Write("places.yml", placesOf(t, l, gate.URL)))
-	if len(mistakes) > 0 {
-		t.Fatal(mistakes)
-	}
-	mine, all := places[0].open("mine", l.Authority.Roots), places[0].open("", l.Authority.Roots)
+	where := placeAt(t, l, gate.URL)
+	mine, all := where.open("mine", l.Authority.Roots), where.open("", l.Authority.Roots)
 	all.folder = ""
 	others := []string{"root", "mine-too/root", "mine.root", "other/mine/root"}
 	for _, name := range append([]string{"mine/root", "mine/parts/a"}, others...) {
-		if a := all.put(name, []byte(name), ""); a.meaning() != written {
+		if a := all.put(name, []byte(name)); a.meaning() != written {
 			t.Fatal(a.text())
 		}
 	}

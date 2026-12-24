@@ -418,7 +418,7 @@ Both settings take exactly these three forms.
 | Point | Rule |
 |---|---|
 | Accepted | The operating system took all bytes of the batch. For the log of changes in a file, also after a sync of the file. |
-| Write | One write for each batch. After a short write, go on with the next byte, also in the next call, so no line comes two times. If the path names another file by then, begin with the whole line there. The log of changes then begins with the first line that no sync covered. |
+| Write | One write for each batch. After a short write, go on with the next byte, also in the next call, so no line comes two times. If the next batch begins with other lines, because another p2p-m has sent these, end the half line and write the new batch from its start. If the path names another file by then, begin with the whole line there. The log of changes then begins with the first line that no sync covered. |
 | A write that hangs | It has no time limit, and nothing can stop it. It blocks only this call. The next calls find a call at work and answer 200. Questions and changes go on, because they never write. |
 | Open | Append, create if it is missing, rights `0600`. The folder must exist. |
 | Rotation | The file stays open between calls. At the start of each call, compare the file at the path with the open file. If it is another one or gone, close and open again. p2p never renames, shortens, or deletes the file. |

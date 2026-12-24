@@ -54,6 +54,9 @@ func TestEverythingTogether(t *testing.T) {
 	n.Start()
 	n.WaitHealth("healthy")
 	n.Stop()
+	if !Until(followLimit, func() bool { return len(l.Receiver.Records("manage")) >= 5 }) {
+		t.Error("p2p-m does not send its log of changes")
+	}
 	m.Stop()
 	if got := len(l.Receiver.Records("node")); got != 3 {
 		t.Errorf("the receiver has %d records of the node, wanted 3", got)

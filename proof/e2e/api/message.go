@@ -2,6 +2,7 @@ package api
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -14,6 +15,12 @@ func (o *Operation) Says(state string, others []string, message string) bool {
 		}
 	}
 	return false
+}
+
+func (o *Operation) EndsLikeAnExample(state, sentence, message string) bool {
+	return slices.ContainsFunc(o.messages[state], func(known string) bool {
+		return strings.HasSuffix(known, sentence) == strings.HasSuffix(message, sentence)
+	})
 }
 
 func firstSentence(text string) string {

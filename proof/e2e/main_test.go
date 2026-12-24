@@ -14,7 +14,10 @@ import (
 	"github.com/page-fault-in-nonpaged-area/p2p/proof/lab"
 )
 
-const contracts = "../../specs/001-p2p-authorization/contracts/"
+const (
+	contracts   = "../../specs/001-p2p-authorization/contracts/"
+	nodesFollow = " Nodes follow with the next bundle release."
+)
 
 func TestMain(m *testing.M) { os.Exit(lab.Main(m)) }
 
@@ -71,6 +74,9 @@ func (w *watcher) see(address string, call lab.Call, answer lab.Answer) {
 	}
 	if message := answer.Text("message"); message != "" && answer.Status != 400 && answer.Status != 422 && !operation.Says(state, w.messages, message) {
 		problems = append(problems, "the message fits no example of "+state)
+	}
+	if file == w.manager && answer.Status < 300 && answer.Text("message") != "" && !operation.EndsLikeAnExample(state, nodesFollow, answer.Text("message")) {
+		problems = append(problems, "the message says something else about the nodes than the example of "+state)
 	}
 	for _, problem := range problems {
 		w.t.Errorf("%s gives %d: %s\n%.600s", operation.ID, answer.Status, problem, answer.Body)

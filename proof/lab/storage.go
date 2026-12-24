@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -20,7 +21,6 @@ import (
 
 const (
 	Bundles     = "p2p-bundles"
-	OwnPart     = "p2p-own"
 	storageRoot = Environment + "/root"
 	keyID       = "lab"
 	region      = "us-east-1"
@@ -41,9 +41,7 @@ type Storage struct {
 
 func newStorage(l *Lab) *Storage {
 	s := &Storage{lab: l, Folder: l.path("s3"), address: net.JoinHostPort(l.address(), strconv.Itoa(otherPort))}
-	for _, bucket := range []string{Bundles, OwnPart} {
-		l.must(os.MkdirAll(filepath.Join(s.Folder, bucket), 0o700))
-	}
+	l.must(os.MkdirAll(filepath.Join(s.Folder, Bundles), 0o700))
 	pair := l.Authority.issueToday("storage", s.host())
 	s.program = l.newProgram("storage", gateway,
 		"--port", s.address, "--cert", pair.Certificate, "--key", pair.Key, "--quiet", "posix", s.Folder)
@@ -86,11 +84,11 @@ func (s *Storage) newGate(name string) *Gate {
 }
 
 func (s *Storage) WithoutGate() Settings {
-	return s.place("https://"+s.address, Bundles, s.keyFile)
+	return s.place("https://"+s.address, s.keyFile)
 }
 
-func (s *Storage) place(endpoint, bucket, keyFile string) Settings {
-	return Settings{"endpoint": endpoint, "region": region, "bucket": bucket, "folder": Environment, "credentials_file": keyFile}
+func (s *Storage) place(endpoint, keyFile string) Settings {
+	return Settings{"endpoint": endpoint, "region": region, "bucket": Bundles, "folder": Environment, "credentials_file": keyFile}
 }
 
 func (s *Storage) Put(bucket, object string, content []byte) {
@@ -117,6 +115,29 @@ func (s *Storage) Root(bucket string) []byte {
 func (s *Storage) PutRoot(bucket string, content []byte) {
 	s.lab.t.Helper()
 	s.Put(bucket, storageRoot, content)
+}
+
+func (s *Storage) DeleteRoot() {
+	s.lab.t.Helper()
+	s.Delete(Bundles, storageRoot)
+}
+
+func (s *Storage) HasRoot() bool {
+	_, err := os.Stat(filepath.Join(s.Folder, Bundles, storageRoot))
+	return err == nil
+}
+
+func (s *Storage) MakeOlder(by time.Duration) {
+	s.lab.t.Helper()
+	for path := range Files(filepath.Join(s.Folder, Bundles)) {
+		file, err := os.Stat(path)
+		if err == nil {
+			err = os.Chtimes(path, time.Time{}, file.ModTime().Add(-by))
+		}
+		if err != nil && !os.IsNotExist(err) {
+			s.lab.t.Fatal(err)
+		}
+	}
 }
 
 func Files(folder string) map[string][]byte {

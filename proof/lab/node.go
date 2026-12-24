@@ -34,7 +34,7 @@ func (l *Lab) NewNode(name string, others Settings) *Node {
 	n.Storage = l.Storage.newGate(name)
 	n.configure(Settings{
 		"poll_interval": "1s", "start_wait": "5s", "check_keys": []string{l.CheckKey},
-		"bundle": l.Storage.place(n.Storage.URL, Bundles, l.Storage.keyFile),
+		"bundle": l.Storage.place(n.Storage.URL, l.Storage.keyFile),
 	}.with(others))
 	return n
 }
@@ -57,6 +57,7 @@ func (l *Lab) newNode(name string) *Node {
 
 func (n *Node) configure(others Settings) {
 	n.settings = n.common().with(Settings{
+		"data_folder":       n.DataFolder(),
 		"admin_secret_file": n.lab.path(n.Name + "-admin"),
 		"records":           n.lab.Receiver.Gate.URL + "/" + n.Name, "records_token_file": n.lab.Receiver.tokenFile,
 	})

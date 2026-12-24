@@ -68,7 +68,7 @@ type delivery struct {
 
 func deliver(t *testing.T, d delivery) {
 	l := lab.New(t)
-	m := l.StartManager(lab.Settings{"compare_interval": nil, "log_level": "info"})
+	m := l.StartManager(lab.Settings{"log_level": "info"})
 	d.t, d.lab, d.owner = t, l, m.NewApp("owner")
 	d.lock = m.NewLock(d.owner.Secret, "Bills")
 	m.Publish(d.owner.Secret, d.lock, "Admins.", admins, false)

@@ -16,13 +16,27 @@ import (
 )
 
 const (
-	moreVersions  = 10
-	everythingOut = time.Hour
+	moreVersions   = 10
+	everythingOut  = time.Hour
+	olderThanFiles = 11 * time.Minute
 )
 
 type marks struct{ policy, value, later string }
 
 func (m marks) all() []string { return []string{m.policy, m.value, m.later} }
+
+type places map[string]func() []byte
+
+func filesIn(folder string) func() []byte {
+	return func() []byte {
+		var all bytes.Buffer
+		for path, content := range lab.Files(folder) {
+			all.WriteString(strings.TrimPrefix(path, folder))
+			all.Write(content)
+		}
+		return all.Bytes()
+	}
+}
 
 func TestOtherVersionsChangeNothing(t *testing.T) {
 	t.Parallel()
@@ -56,12 +70,13 @@ func TestOtherVersionsChangeNothing(t *testing.T) {
 	for _, n := range nodes {
 		n.WaitBundle(m.Newest())
 	}
-	places := map[string]string{
-		"p2p-m": m.DataFolder(), "the bundle": filepath.Join(l.Storage.Folder, lab.Bundles), "the own part": filepath.Join(l.Storage.Folder, lab.OwnPart),
-		"node-1": nodes[0].DataFolder(), "node-2": nodes[1].DataFolder(),
-	}
-	if !lab.Until(patience, func() bool { return len(missing(places, written, numbers)) == 0 }) {
-		t.Errorf("before the deletion, these marks are missing: %q", missing(places, written, numbers))
+	database := places{"the database": m.State.Content}
+	onNodes := places{"node-1": filesIn(nodes[0].DataFolder()), "node-2": filesIn(nodes[1].DataFolder())}
+	everywhere := places{"the bundle": filesIn(filepath.Join(l.Storage.Folder, lab.Bundles))}
+	maps.Copy(everywhere, database)
+	maps.Copy(everywhere, onNodes)
+	if !lab.Until(patience, func() bool { return len(missing(everywhere, written, numbers)) == 0 }) {
+		t.Errorf("before the deletion, these marks are missing: %q", missing(everywhere, written, numbers))
 	}
 
 	m.Switch(owner.Secret, lock, 1)
@@ -70,6 +85,9 @@ func TestOtherVersionsChangeNothing(t *testing.T) {
 		m.Must("000g-200-01", lab.Call{Method: "DELETE", Path: fmt.Sprintf("/v1/locks/%s/policy/%d", lock, version), Credential: owner.Secret})
 	}
 	deletedAt := time.Now()
+	if left := present(database, written, deleted); len(left) > 0 {
+		t.Errorf("the database still holds a deleted version: %q", left)
+	}
 	for _, n := range nodes {
 		n.WaitBundle(m.Newest())
 		for _, version := range deleted {
@@ -78,15 +96,20 @@ func TestOtherVersionsChangeNothing(t *testing.T) {
 			}
 		}
 	}
-	onNodes := map[string]string{"node-1": places["node-1"], "node-2": places["node-2"]}
 	if !lab.Until(patience, func() bool { return len(present(onNodes, written, deleted)) == 0 }) {
 		t.Errorf("the nodes still hold a deleted version: %q", present(onNodes, written, deleted))
 	}
-	if *lab.Long {
+	if !*lab.Long {
+		l.Storage.MakeOlder(olderThanFiles)
+		m.CleanNow()
+		if left := present(everywhere, written, deleted); len(left) > 0 {
+			t.Errorf("after a cleaning, these marks of deleted versions are still there: %q", left)
+		}
+	} else {
 		var left []string
 		if !lab.Until(everythingOut-time.Since(deletedAt), func() bool {
 			time.Sleep(time.Second)
-			left = present(places, written, deleted)
+			left = present(everywhere, written, deleted)
 			return len(left) == 0
 		}) {
 			t.Errorf("one hour after the deletion, these marks are still there: %q", left)
@@ -94,7 +117,7 @@ func TestOtherVersionsChangeNothing(t *testing.T) {
 			t.Logf("nothing of the deleted versions is left after %s", time.Since(deletedAt).Round(time.Second))
 		}
 	}
-	if gone := missing(places, written, kept); len(gone) > 0 {
+	if gone := missing(everywhere, written, kept); len(gone) > 0 {
 		t.Errorf("marks of versions that nobody deleted are gone: %q", gone)
 	}
 	close(stop)
@@ -128,25 +151,21 @@ func askAllTheTime(t *testing.T, l *lab.Lab, n *lab.Node, app lab.App, lock stri
 	}
 }
 
-func present(places map[string]string, written map[int]marks, versions []int) []string {
-	return marksWith(true, places, written, versions)
+func present(in places, written map[int]marks, versions []int) []string {
+	return marksWith(true, in, written, versions)
 }
 
-func missing(places map[string]string, written map[int]marks, versions []int) []string {
-	return marksWith(false, places, written, versions)
+func missing(in places, written map[int]marks, versions []int) []string {
+	return marksWith(false, in, written, versions)
 }
 
-func marksWith(there bool, places map[string]string, written map[int]marks, versions []int) []string {
+func marksWith(there bool, in places, written map[int]marks, versions []int) []string {
 	var found []string
-	for name, folder := range places {
-		var all bytes.Buffer
-		for path, content := range lab.Files(folder) {
-			all.WriteString(strings.TrimPrefix(path, folder))
-			all.Write(content)
-		}
+	for name, content := range in {
+		all := content()
 		for _, version := range versions {
 			for _, mark := range written[version].all() {
-				if bytes.Contains(all.Bytes(), []byte(mark)) == there {
+				if bytes.Contains(all, []byte(mark)) == there {
 					found = append(found, fmt.Sprintf("%s: version %d: %s", name, version, mark))
 				}
 			}

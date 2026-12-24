@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -66,6 +67,8 @@ func TestNoSecretAnywhere(t *testing.T) {
 	secrets["the first token for records"], _ = l.Receiver.NewToken()
 
 	m := l.NewManager("manage", nil)
+	secrets["the first password of the database"] = m.State.Password()
+	m.Database.Watch(func(sent []byte) { e.add("requests to the database", sent) })
 	e.atGate("requests to the storage", m.Storage)
 	m.Init()
 	m.Start()
@@ -104,11 +107,14 @@ func TestNoSecretAnywhere(t *testing.T) {
 	}
 
 	m.Must("0003-200-01", lab.Call{Method: "DELETE", Path: "/v1/apps/" + gone.ID, Credential: gone.Secret})
-	m.Stop()
+	first := m.Master
 	m.ReplaceMaster()
-	m.Start()
-	m.WaitHealth("healthy")
 	secrets["the second master key"] = m.Master
+	for master, state := range map[string]string{first: "0004-401-02", m.Master: "0004-200-01"} {
+		if answer := m.Call(lab.Call{Method: "GET", Path: "/v1/apps", Credential: master}); answer.State != "p2pm-"+state {
+			t.Errorf("beside the command master-key, a master key gets %d, wanted %s", answer.Status, state)
+		}
+	}
 	replaceKeys(t, l, m, n, secrets)
 
 	never := lab.App{ID: "app_never", Secret: "p2p_as_" + newBody()}
@@ -127,6 +133,7 @@ func TestNoSecretAnywhere(t *testing.T) {
 	for _, p := range []*lab.Program{m.Program, n.Program, alone.Program} {
 		p.Stop()
 	}
+	e.add("database", m.State.Content())
 	collect(l, e, m.Program, n.Program, alone.Program)
 	lookForSecrets(t, l, e, secrets, owner)
 }
@@ -172,11 +179,16 @@ func replaceKeys(t *testing.T, l *lab.Lab, m *lab.Manager, n *lab.Node, secrets 
 	secrets["the second token for records"], _ = l.Receiver.NewToken()
 	l.Storage.NewKey()
 	secrets["the second key to the storage"] = l.Storage.Secret
+	m.NewApp("after the new key")
 	if !lab.Until(30*time.Second, func() bool {
-		return m.Call(lab.Call{Method: "POST", Path: "/v1/apps", Body: object{"name": "after the new key"}}).Status == http.StatusCreated
+		return m.Call(lab.Call{Method: "POST", Path: lab.ReleaseBundle}).Status == http.StatusOK
 	}) {
 		t.Error("p2p-m does not use the new key to the storage")
 	}
+	secrets["the second password of the database"] = m.State.NewPassword()
+	m.Database.Cut()
+	m.WaitHealth("not_ready", "p2p-m cannot use its database.")
+	m.Database.Open()
 	m.WaitHealth("healthy")
 	n.WaitBundle(m.Newest())
 }
@@ -319,7 +331,8 @@ func sendRaw(t *testing.T, l *lab.Lab, address, text string) []byte {
 func misuseFiles(t *testing.T, l *lab.Lab, m *lab.Manager, n *lab.Node, e *evidence, secrets map[string]string) {
 	t.Helper()
 	files := map[string][]byte{}
-	for _, name := range []string{"signing-key", "node-admin", "storage.yml", "records-token"} {
+	password := filepath.Base(m.State.PasswordFile)
+	for _, name := range []string{"signing-key", "node-admin", "storage.yml", "records-token", password} {
 		content, err := os.ReadFile(l.Folder + "/" + name)
 		if err != nil {
 			t.Fatal(err)
@@ -330,7 +343,7 @@ func misuseFiles(t *testing.T, l *lab.Lab, m *lab.Manager, n *lab.Node, e *evide
 		for name := range files {
 			for _, wrong := range []string{secret + " x\n", "secret_access_key: [" + secret + "]\naccess_key_id: x\n", secret + ": " + secret + "\n"} {
 				l.Write(name, wrong)
-				m.CallLocal(lab.CompareState)
+				m.CallLocal(lab.ReleaseBundle)
 				m.CallLocal(lab.SendLog)
 				n.CallLocal(lab.PullBundle)
 				n.CallLocal(lab.SendRecords)
@@ -338,6 +351,16 @@ func misuseFiles(t *testing.T, l *lab.Lab, m *lab.Manager, n *lab.Node, e *evide
 				l.Do(m.Local, lab.Call{Method: "GET", Path: "/health"})
 			}
 		}
+		l.Write(password, secret+"\n")
+		m.Database.Cut()
+		m.Database.Open()
+		for _, operation := range []string{lab.ReleaseBundle, lab.SendLog, lab.CleanStorage} {
+			m.CallLocal(operation)
+		}
+		refused := m.Command("yes\n", "master-key", "--out", l.Folder+"/no-master")
+		e.add("output of commands", []byte(refused.Out), []byte(refused.Err))
+		l.Do(m.Local, lab.Call{Method: "GET", Path: "/health"})
+		l.Write(password, string(files[password]))
 		for _, wrong := range []lab.Settings{
 			{"admin_secret_file": secret}, {secret: secret}, {"records": "https://user:" + secret + "@example.com/"},
 			{"check_keys": []string{secret}}, {"environment": secret}, {"poll_interval": secret},
@@ -389,12 +412,12 @@ func lookForSecrets(t *testing.T, l *lab.Lab, e *evidence, secrets map[string]st
 		}
 	}
 	digest := sha256.Sum256([]byte(owner.Pass))
-	for _, place := range []string{"files of the storage", "requests to the storage", "data folder of node", "data folder of manage", "data folder of alone"} {
+	for _, place := range []string{"files of the storage", "requests to the storage", "data folder of node", "database", "data folder of alone"} {
 		if content := e.content[place]; content == nil || !bytes.Contains(content.Bytes(), []byte(hex.EncodeToString(digest[:]))) {
 			t.Errorf("%s: not even the digest of an app pass is there, so this search proves nothing", place)
 		}
 	}
-	for _, place := range []string{"log of node", "log of manage", "records of node", "records of manage", "answers", "refused starts", "output of commands", "errors of the guard"} {
+	for _, place := range []string{"log of node", "log of manage", "requests to the database", "records of node", "records of manage", "answers", "refused starts", "output of commands", "errors of the guard"} {
 		if content := e.content[place]; content == nil || !bytes.Contains(content.Bytes(), []byte("p2p")) && !bytes.Contains(content.Bytes(), []byte(owner.ID)) {
 			t.Errorf("%s: there is nothing to search", place)
 		}

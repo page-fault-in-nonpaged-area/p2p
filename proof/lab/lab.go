@@ -49,7 +49,7 @@ func New(t testing.TB) *Lab {
 	t.Cleanup(func() { close(l.starts) })
 	l.Authority = newAuthority(l, "authority")
 	l.client = &http.Client{
-		Timeout: time.Minute,
+		Timeout: longestCall,
 		Transport: &http.Transport{
 			TLSClientConfig:     &tls.Config{RootCAs: l.Authority.Roots},
 			DisableCompression:  true,

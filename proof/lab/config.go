@@ -27,7 +27,7 @@ func (p *Program) common() Settings {
 	return Settings{
 		"environment": Environment, "certificate_file": pair.Certificate, "certificate_key_file": pair.Key,
 		"listen": strings.TrimPrefix(p.URL, "https://"), "local_listen": strings.TrimPrefix(p.Local, "http://"),
-		"data_folder": p.DataFolder(), "log_level": "debug",
+		"log_level": "debug",
 	}
 }
 

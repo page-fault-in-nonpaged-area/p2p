@@ -24,7 +24,8 @@ func TestEveryOperation(t *testing.T) {
 		for name, scenario := range map[string]func(*testing.T, *lab.Lab, *watcher){
 			"p2p-m":                       managerAnswers,
 			"p2p-m with low limits":       limitAnswers,
-			"p2p-m without its storage":   outageAnswers,
+			"p2p-m without its database":  outageAnswers,
+			"p2p-m without its storage":   storageAnswers,
 			"a standalone node":           standaloneAnswers,
 			"a node with a storage":       pullingAnswers,
 			"addresses outside of an API": plainAnswers,
@@ -110,6 +111,9 @@ func managerAnswers(t *testing.T, l *lab.Lab, w *watcher) {
 	lock := m.NewLock(a.Secret, "Bills")
 	path := "/v1/locks/" + lock
 
+	if answer := c.want("000y-200-01", "", "POST /v1/bundle/release", nil); answer.Text("bundle") != m.Newest() {
+		t.Errorf("the release says %s, and the newest change is %s", answer.Body, m.Newest())
+	}
 	c.want("0001-400-00", "", "POST /v1/apps", `{}`)
 	c.want("0001-400-02", "", "POST /v1/apps", `{"name": "x", "metadata": {"owner": {}}}`)
 	full := c.want("0001-201-01", "", "POST /v1/apps", object{"name": "full", "metadata": fiftyPairs()})
@@ -286,6 +290,7 @@ func requests(app lab.App, lock, shared string) map[string]lab.Call {
 		"show_shared_policy":      {Method: "GET", Path: "/v1/shared_policies/" + shared},
 		"read_shared_policy_file": {Method: "GET", Path: "/v1/shared_policies/" + shared + "/file"},
 		"delete_shared_policy":    {Method: "DELETE", Path: "/v1/shared_policies/" + shared},
+		"release_bundle":          {Method: "POST", Path: lab.ReleaseBundle},
 	}
 }
 
@@ -320,7 +325,7 @@ func refuseEverywhere(t *testing.T, l *lab.Lab, w *watcher, m *lab.Manager, app 
 				t.Errorf("%s with %s gives %d %s, wanted %s", id, name, answer.Status, answer.Body, state)
 			}
 		}
-		if id != "create_app" {
+		if id != "create_app" && id != "release_bundle" {
 			for name, values := range wrong {
 				call.Header = http.Header{"Authorization": values}
 				want(name, stateOf("not_proven"), call)
@@ -390,8 +395,13 @@ func manyRoles(count int, role string) []lab.Entry {
 	return entries
 }
 
-func outageAnswers(t *testing.T, l *lab.Lab, w *watcher) {
-	m := l.StartManager(nil)
+type targets struct {
+	manager *lab.Manager
+	owner   lab.App
+	calls   map[string]lab.Call
+}
+
+func newTargets(m *lab.Manager) targets {
 	a, victim := m.NewApp("a1"), m.NewApp("victim")
 	lock, lost := m.NewLock(a.Secret, "Bills"), m.NewLock(a.Secret, "Lost")
 	m.Publish(a.Secret, lock, "First.", admins, false)
@@ -399,95 +409,123 @@ func outageAnswers(t *testing.T, l *lab.Lab, w *watcher) {
 	m.Publish(a.Secret, lock, "Second.", helpers, true)
 	m.Allow(a.Secret, lock, victim, "use")
 	other, leaves := m.NewApp("other"), m.NewApp("leaves")
-	share := lab.Call{Method: "POST", Path: "/v1/shared_policies", Credential: a.Secret, Body: form("x", admins, "name", "Old")}
-	shared := m.Must("000j-201-01", share).Text("shared_policy")
+	share := func(name string) string {
+		call := lab.Call{Method: "POST", Path: "/v1/shared_policies", Credential: a.Secret, Body: form("x", admins, "name", name)}
+		return m.Must("000j-201-01", call).Text("shared_policy")
+	}
 
-	calls := requests(a, lock, shared)
-	for id, call := range map[string]lab.Call{
-		"delete_app":    {Method: "DELETE", Path: "/v1/apps/" + leaves.ID, Credential: leaves.Secret},
-		"delete_lock":   {Method: "DELETE", Path: "/v1/locks/" + lost},
-		"set_access":    {Method: "PUT", Path: "/v1/locks/" + lock + "/associations/" + other.ID, Credential: m.Master, Body: object{"access": "read"}},
-		"end_access":    {Method: "DELETE", Path: "/v1/locks/" + lock + "/associations/" + victim.ID},
-		"delete_policy": {Method: "DELETE", Path: "/v1/locks/" + lock + "/policy/2"},
+	calls := requests(a, lock, share("Old"))
+	maps.Copy(calls, map[string]lab.Call{
+		"delete_app":           {Method: "DELETE", Path: "/v1/apps/" + leaves.ID, Credential: leaves.Secret},
+		"delete_lock":          {Method: "DELETE", Path: "/v1/locks/" + lost},
+		"set_access":           {Method: "PUT", Path: "/v1/locks/" + lock + "/associations/" + other.ID, Credential: m.Master, Body: object{"access": "read"}},
+		"end_access":           {Method: "DELETE", Path: "/v1/locks/" + lock + "/associations/" + victim.ID},
+		"publish_policy":       {Method: "POST", Path: "/v1/locks/" + lock + "/policy", Body: form("Third.", rolesPolicy("viewer"))},
+		"delete_policy":        {Method: "DELETE", Path: "/v1/locks/" + lock + "/policy/2"},
+		"delete_shared_policy": {Method: "DELETE", Path: "/v1/shared_policies/" + share("Older")},
 		"change_data": {Method: "PATCH", Path: "/v1/locks/" + lock + "/policy/1/data/roles",
 			Body: lab.Change{Revision: m.Revision(a.Secret, lock, 1, "roles"), Remove: [][]string{{"acme", "42"}}}},
-	} {
-		calls[id] = call
-	}
+	})
 	for id, call := range calls {
 		if call.Credential == "" {
 			call.Credential = a.Secret
 			calls[id] = call
 		}
 	}
-
-	m.Storage.Cut()
-	m.WaitHealth("not_ready", "p2p-m cannot reach the storage.")
-	l.Do(m.URL, lab.Call{Method: "GET", Path: "/health"})
-	eachRequest(t, w, calls, func(id string, stateOf func(string) string, call lab.Call) {
-		if answer := m.Call(call); answer.State != "p2pm-"+stateOf("not_ready") {
-			t.Errorf("%s without the storage gives %d %s", id, answer.Status, answer.Body)
-		}
-	})
-	m.Storage.Open()
-	m.WaitHealth("healthy")
-	l.Do(m.URL, lab.Call{Method: "GET", Path: "/health"})
-
-	before := len(changes(l, m))
-	unknown := unclearSave(t, m, w, calls)
-	m.WaitHealth("not_ready", "p2p-m cannot reach the storage.")
-	m.Storage.Open()
-	m.WaitHealth("healthy")
-	lab.Until(patience, func() bool { return len(changes(l, m)) >= before+1+unknown })
-	kinds := map[string]int{}
-	for _, change := range changes(l, m)[before:] {
-		kinds[change[0]["kind"].(string)]++
-	}
-	kinds["app_changed"]--
-	if len(kinds) != unknown || slices.Max(slices.Collect(maps.Values(kinds))) != 1 || slices.Min(slices.Collect(maps.Values(kinds))) != 1 {
-		t.Errorf("%d changes got outcome_unknown after one that got a success, and the log of changes has %v without that one", unknown, kinds)
-	}
+	return targets{m, a, calls}
 }
 
-func unclearSave(t *testing.T, m *lab.Manager, w *watcher, calls map[string]lab.Call) int {
-	t.Helper()
-	const waiting = 2 * time.Second
-	var mutex sync.Mutex
-	saves, lost := 0, false
-	first := make(chan struct{})
-	m.Storage.Set(func(r lab.Request) lab.Act {
-		if !r.Root() || r.Bucket != lab.OwnPart {
-			return lab.Act{}
+func outageAnswers(t *testing.T, l *lab.Lab, w *watcher) {
+	m := l.StartManager(nil)
+	first, second := newTargets(m), newTargets(m)
+	before := m.Newest()
+	m.Database.Cut()
+	m.WaitHealth("not_ready", "p2p-m cannot use its database.")
+	l.Do(m.URL, lab.Call{Method: "GET", Path: "/health"})
+	eachRequest(t, w, first.calls, func(id string, stateOf func(string) string, call lab.Call) {
+		if answer := m.Call(call); answer.State != "p2pm-"+stateOf("not_ready") {
+			t.Errorf("%s without the database gives %d %s", id, answer.Status, answer.Body)
 		}
-		mutex.Lock()
-		defer mutex.Unlock()
-		if r.Method == http.MethodGet {
-			return lab.Act{Drop: lost}
-		}
-		if saves++; saves == 1 {
-			close(first)
-			return lab.Act{Wait: waiting}
-		}
-		lost = true
-		return lab.Act{Lose: true}
 	})
-	var group sync.WaitGroup
-	group.Go(func() {
-		m.Must("0002-200-01", lab.Call{Method: "PATCH", Path: calls["update_app"].Path + "2", Credential: calls["update_app"].Credential, Body: object{"value": "x"}})
+	m.Database.Open()
+	m.WaitHealth("healthy")
+	l.Do(m.URL, lab.Call{Method: "GET", Path: "/health"})
+	if after := m.Newest(); after != before {
+		t.Errorf("no change got a success, but the newest one was %s, and is %s", before, after)
+	}
+
+	m.Database.LoseCommits(lab.CommitsOfReads)
+	eachRequest(t, w, first.calls, func(id string, _ func(string) string, call lab.Call) {
+		if answer := m.Call(call); answer.Status >= 300 {
+			t.Errorf("%s gives %d %s, but only the end of a read got lost", id, answer.Status, answer.Body)
+		}
 	})
-	<-first
-	count := 0
-	eachRequest(t, w, calls, func(id string, stateOf func(string) string, call lab.Call) {
+	m.Database.LoseCommits(lab.NoCommits)
+	m.WaitHealth("healthy")
+
+	waitLogSent(t, m)
+	known, unknown := len(changes(l, m)), 0
+	m.Database.LoseCommits(lab.CommitsOfWork)
+	eachRequest(t, w, second.calls, func(id string, stateOf func(string) string, call lab.Call) {
 		if stateOf("outcome_unknown") == "" {
 			return
 		}
-		count++
-		group.Go(func() {
-			if answer := m.Call(call); answer.State != "p2pm-"+stateOf("outcome_unknown") {
-				t.Errorf("%s with an unclear save gives %d %s", id, answer.Status, answer.Body)
-			}
-		})
+		unknown++
+		if answer := m.Call(call); answer.State != "p2pm-"+stateOf("outcome_unknown") {
+			t.Errorf("%s with an unclear save gives %d %s", id, answer.Status, answer.Body)
+		}
 	})
-	group.Wait()
-	return count
+	m.Database.LoseCommits(lab.NoCommits)
+	m.WaitHealth("healthy")
+	waitLogSent(t, m)
+	kinds := map[string]int{}
+	for _, change := range changes(l, m)[known:] {
+		kinds[change[0]["kind"].(string)]++
+	}
+	if len(kinds) != unknown || slices.Max(slices.Collect(maps.Values(kinds))) != 1 {
+		t.Errorf("%d changes got outcome_unknown, and the log of changes has %v", unknown, kinds)
+	}
+}
+
+func waitLogSent(t *testing.T, m *lab.Manager) {
+	t.Helper()
+	if !lab.Until(patience, func() bool { return len(m.State.Rows("SELECT id::text FROM change_log")) == 0 }) {
+		t.Error("p2p-m does not send its log of changes")
+	}
+}
+
+func storageAnswers(t *testing.T, l *lab.Lab, w *watcher) {
+	m := l.StartManager(nil)
+	all := newTargets(m)
+	n := l.StartNode("node", nil)
+	n.WaitBundle(m.Release())
+	question := ask(strings.Split(all.calls["show_lock"].Path, "/")[3], 1, "42")
+	if answer := n.Ask(all.owner.Pass, question); answer.Output() != "true" {
+		t.Errorf("before the outage, the node gives %s", answer.Body)
+	}
+
+	m.Storage.Cut()
+	m.WaitHealth("degraded", "p2p-m cannot reach the storage.")
+	l.Do(m.URL, lab.Call{Method: "GET", Path: "/health"})
+	eachRequest(t, w, all.calls, func(id string, stateOf func(string) string, call lab.Call) {
+		answer := m.Call(call)
+		if id == "release_bundle" {
+			if answer.State != "p2pm-"+stateOf("not_released") {
+				t.Errorf("a release without the storage gives %d %s", answer.Status, answer.Body)
+			}
+		} else if answer.Status >= 300 {
+			t.Errorf("%s without the storage gives %d %s", id, answer.Status, answer.Body)
+		}
+	})
+	if answer := n.Ask(all.owner.Pass, question); answer.Output() != "true" {
+		t.Errorf("during the outage, the node gives %s", answer.Body)
+	}
+	newest := m.Newest()
+	m.Storage.Open()
+	m.WaitHealth("healthy")
+	n.WaitBundle(newest)
+	if answer := n.Ask(all.owner.Pass, question); answer.Output() != "false" {
+		t.Errorf("after the outage, the node gives %s", answer.Body)
+	}
+	w.checkNodeRecords(l, n)
 }

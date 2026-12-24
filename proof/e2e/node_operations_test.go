@@ -180,7 +180,8 @@ func plainAnswers(t *testing.T, l *lab.Lab, _ *watcher) {
 	}{
 		{n.URL, "GET /", 404}, {n.URL, "POST /v1/bundle/pull", 404}, {n.URL, "GET /v1/decisions", 405},
 		{n.URL, "POST /v1/apps", 404}, {n.Local, "POST /v1/decisions", 404}, {n.Local, "GET /v1/bundle", 404},
-		{m.URL, "GET /", 404}, {m.URL, "POST /v1/state/compare", 404}, {m.URL, "POST /v1/decisions", 404},
+		{m.URL, "GET /", 404}, {m.URL, "POST /v1/state/compare", 404}, {m.Local, "POST /v1/state/compare", 404}, {m.URL, "GET /v1/bundle/release", 405},
+		{m.URL, "POST /v1/storage/clean", 404}, {m.URL, "POST /v1/log/send", 404}, {m.URL, "POST /v1/decisions", 404},
 		{m.URL, "PUT /v1/apps", 405}, {m.Local, "GET /v1/apps", 404},
 	} {
 		method, path, _ := strings.Cut(c.line, " ")
@@ -194,10 +195,13 @@ func plainAnswers(t *testing.T, l *lab.Lab, _ *watcher) {
 	}
 	for _, c := range []struct{ address, operation, state string }{
 		{n.Local, lab.PullBundle, "p2pd-0004-200-01"}, {n.Local, lab.SendRecords, "p2pd-0005-200-01"},
-		{m.Local, lab.CompareState, "p2pm-000q-200-01"}, {m.Local, lab.CleanStorage, "p2pm-000r-200-01"}, {m.Local, lab.SendLog, "p2pm-000s-200-01"},
+		{m.Local, lab.CleanStorage, "p2pm-000r-200-01"}, {m.Local, lab.SendLog, "p2pm-000s-200-01"},
 	} {
 		if answer := l.Do(c.address, lab.Call{Method: "POST", Path: c.operation}); answer.State != c.state {
 			t.Errorf("%s gives %d %s, wanted %s", c.operation, answer.Status, answer.Body, c.state)
 		}
+	}
+	if answer := m.CallLocal(lab.ReleaseBundle); answer.State != "p2pm-000y-200-01" && answer.State != "p2pm-000y-200-04" {
+		t.Errorf("a release for the scheduler gives %d %s", answer.Status, answer.Body)
 	}
 }

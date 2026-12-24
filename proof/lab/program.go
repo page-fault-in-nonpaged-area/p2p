@@ -135,6 +135,8 @@ func (p *Program) callEach(done chan struct{}, operation string, pause time.Dura
 	}
 }
 
+func (p *Program) WithoutSchedule() { p.schedule = nil }
+
 func (p *Program) CallLocal(operation string) Answer {
 	p.lab.t.Helper()
 	return p.lab.Do(p.Local, Call{Method: http.MethodPost, Path: operation})

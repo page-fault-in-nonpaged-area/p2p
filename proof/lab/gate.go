@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,8 @@ type Gate struct {
 
 type Request struct {
 	Method, Bucket, Object string
+	Host                   string
+	URL                    *url.URL
 	Header                 http.Header
 	Body                   []byte
 
@@ -54,10 +57,10 @@ func (l *Lab) NewGate(name, target string) *Gate {
 	}
 	l.t.Cleanup(client.CloseIdleConnections)
 	host := strings.TrimPrefix(target, "https://")
-	return l.newGate(name, func(r Request) (Reply, error) { return r.forward(client, host) })
+	return l.NewGateTo(name, func(r Request) (Reply, error) { return r.forward(client, host) })
 }
 
-func (l *Lab) newGate(name string, pass func(Request) (Reply, error)) *Gate {
+func (l *Lab) NewGateTo(name string, pass func(Request) (Reply, error)) *Gate {
 	address := l.address()
 	at := net.JoinHostPort(address, strconv.Itoa(otherPort))
 	g := &Gate{URL: "https://" + at, pass: pass}
@@ -106,7 +109,7 @@ func (g *Gate) serve(w http.ResponseWriter, original *http.Request) {
 		panic(http.ErrAbortHandler)
 	}
 	bucket, object, _ := strings.Cut(strings.TrimPrefix(original.URL.Path, "/"), "/")
-	request := Request{Method: original.Method, Bucket: bucket, Object: object, Header: original.Header, Body: body, original: original}
+	request := Request{Method: original.Method, Bucket: bucket, Object: object, Host: original.Host, URL: original.URL, Header: original.Header, Body: body, original: original}
 	act := g.act(request)
 	select {
 	case <-time.After(act.Wait):

@@ -2,13 +2,18 @@ package lab
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
+
+const longestCall = time.Minute
 
 type Call struct {
 	Method, Path string
@@ -16,6 +21,7 @@ type Call struct {
 	Header       http.Header
 	Query        url.Values
 	Body         any
+	Limit        time.Duration
 }
 
 type Form map[string]string
@@ -42,7 +48,9 @@ func (l *Lab) Try(address string, call Call) (Answer, error) {
 	if len(call.Query) > 0 {
 		target += "?" + call.Query.Encode()
 	}
-	request, err := http.NewRequest(call.Method, target, content)
+	ctx, stop := context.WithTimeout(context.Background(), cmp.Or(call.Limit, longestCall))
+	defer stop()
+	request, err := http.NewRequestWithContext(ctx, call.Method, target, content)
 	if err != nil {
 		return Answer{}, err
 	}

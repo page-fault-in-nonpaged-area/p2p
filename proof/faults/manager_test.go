@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -82,7 +81,7 @@ func TestFault01ManagerIsDown(t *testing.T) {
 	t.Parallel()
 	p := managed(t)
 	p.manager.Fill(p.app.Secret, p.lock, 1, "marks", lab.Entry{Key: []string{"a", "first"}, Value: 7}, lab.Entry{Key: []string{"a", "second"}, Value: 7})
-	newest := p.manager.Newest()
+	newest := p.manager.Release()
 	p.manager.Stop()
 	p.node = p.lab.StartNode("node", nil)
 	got, err := p.ask("a")
@@ -100,10 +99,11 @@ func TestFault09ManyChangesOfManager(t *testing.T) {
 	p := managed(t)
 	p.manager.Fill(p.app.Secret, p.lock, 1, "marks", neighbours()...)
 	p.node = p.lab.StartNode("node", nil)
+	p.node.WaitBundle(p.manager.Release())
 	done := make(chan struct{})
 	var asking sync.WaitGroup
 	for range asksAtOnce {
-		asking.Go(func() { p.watch(t, done) })
+		asking.Go(func() { p.watch(t, done, writers-1) })
 	}
 	var writing sync.WaitGroup
 	for writer := range writers {
@@ -160,7 +160,7 @@ func (p *pair) change(entries []lab.Entry) {
 	}
 }
 
-func (p *pair) watch(t *testing.T, done chan struct{}) {
+func (p *pair) watch(t *testing.T, done chan struct{}, callers int) {
 	before := map[string]shown{}
 	asked := 0
 	for {
@@ -170,7 +170,7 @@ func (p *pair) watch(t *testing.T, done chan struct{}) {
 			return
 		case <-time.After(pauseOfAsking):
 		}
-		caller := nameOf(asked % (writers - 1))
+		caller := nameOf(asked % callers)
 		got, err := p.ask(caller)
 		last := before[caller]
 		if err != nil || got.first != got.second || got.stamp != got.version || got.first < last.first || got.version < last.version || got.bundle.Compare(last.bundle) < 0 {
@@ -181,36 +181,29 @@ func (p *pair) watch(t *testing.T, done chan struct{}) {
 	}
 }
 
-const managerStarts = "p2p-m is starting, and compares its state with the storage."
-
 func TestManagerReadsADamagedRootOnce(t *testing.T) {
 	t.Parallel()
-	for _, bucket := range []string{lab.Bundles, lab.OwnPart} {
-		t.Run(bucket, func(t *testing.T) {
-			p := managed(t)
-			p.manager.Storage.Set(func(r lab.Request) lab.Act {
-				if r.Method != http.MethodGet || !r.Root() || r.Bucket != bucket {
-					return lab.Act{}
-				}
-				return lab.Act{Change: func(reply *lab.Reply) {
-					if len(reply.Body) > 0 {
-						reply.Body = reply.Body[:len(reply.Body)/2]
-					}
-				}}
-			})
-			p.manager.Restart()
-			var problems []string
-			if !lab.Until(readyLimit, func() bool {
-				health, err := p.manager.Health()
-				problems = health.Problems
-				return err == nil && health.Status == "not_ready" && len(health.Problems) > 0 && !slices.Contains(health.Problems, managerStarts)
-			}) {
-				t.Error("p2p-m does not see the damage")
-			}
-			t.Logf("with a damaged root in the answer, p2p-m says %q", problems)
-			p.manager.Storage.Open()
-			p.manager.WaitHealth("healthy")
-			p.manager.NewApp("one-more")
-		})
+	p := managed(t)
+	newest := p.manager.Release()
+	p.node = p.lab.StartNode("node", nil)
+	p.node.WaitBundle(newest)
+	p.manager.Storage.Set(func(r lab.Request) lab.Act {
+		if r.Method != http.MethodGet || !r.Root() {
+			return lab.Act{}
+		}
+		return lab.Act{Change: func(reply *lab.Reply) { reply.Body = reply.Body[:len(reply.Body)/2] }}
+	})
+	p.manager.Restart()
+	p.manager.WaitHealth("not_ready", lab.OtherBundle)
+	call := lab.Call{Method: http.MethodPost, Path: "/v1/apps", Body: lab.Settings{"name": "refused"}}
+	if answer := p.manager.Call(call); answer.Status != http.StatusServiceUnavailable {
+		t.Errorf("a p2p-m that stopped answers %d %s", answer.Status, answer.Body)
 	}
+	if got, err := p.ask("nobody"); err != nil || got.bundle.String() != newest {
+		t.Errorf("the node gives %+v %v, wanted an answer from %s", got, err, newest)
+	}
+	p.manager.Storage.Open()
+	p.manager.WaitHealth("healthy")
+	p.manager.NewApp("one-more")
+	p.node.WaitBundle(p.manager.Release())
 }

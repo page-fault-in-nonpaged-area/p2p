@@ -21,7 +21,7 @@ type Receiver struct {
 func newReceiver(l *Lab) *Receiver {
 	r := &Receiver{lab: l, bodies: map[string][]byte{}}
 	r.NewToken()
-	r.Gate = l.newGate("receiver", r.take)
+	r.Gate = l.NewGateTo("receiver", r.take)
 	return r
 }
 

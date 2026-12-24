@@ -6,15 +6,24 @@ The folders `p2p-d` and `p2p-m` must lie next to `p2p`, because the tests and to
 
 | Folder | What it shows |
 |---|---|
-| `lab` | Starts the real programs with TLS, a storage that speaks S3, a receiver of records, and a scheduler. All tests here use it |
-| `e2e` | Every operation and every state code against the API files, rights of each level, delivery to nodes, secrets, versions, and the guard |
-| `faults` | The faults of SC-002, with the same faults against OPA |
+| `lab` | Starts the real programs with TLS, a database, a storage that speaks S3, a receiver of records, and a scheduler. All tests here use it |
+| `e2e` | Every operation and every state code against the API files, rights of each level, delivery to nodes, secrets, versions, changes by hand, an older copy of the database, and the guard |
+| `faults` | The faults of SC-002, with the same faults against OPA, and three p2p-m on one database while the test kills and freezes them |
 | `cmd`, `opa`, `policies`, `question`, `tally` | The speed comparison (SC-001, SC-011) |
 
 ## Run the tests
 
 - The tests need Go 1.26 and the S3 server `versitygw` in the `PATH`. Install it with `go install github.com/versity/versitygw/cmd/versitygw@v1.12.0`.
+- They also need a Postgres, version 15 or newer, on the same machine. Put its address into `P2P_TEST_DATABASE`. Without it, the tests stop at once and say so.
+- The user in this address needs the right `CREATEDB`, and no other one. Each p2p-m of a test gets its own empty database, such as `p2p_proof_4k2m...`, and the test deletes it at its end. If you kill a test, its databases stay.
 - While the repositories are private, set `GOPRIVATE=github.com/page-fault-in-nonpaged-area/*`.
+
+This starts a Postgres that keeps nothing, and tells the tests where it is:
+
+```
+docker run --rm -d --name p2p-proof -e POSTGRES_USER=p2p_m -e POSTGRES_PASSWORD=try -p 127.0.0.1:5432:5432 postgres:18 -c max_connections=400
+export P2P_TEST_DATABASE='postgres://p2p_m:try@127.0.0.1:5432/postgres?sslmode=disable'
+```
 
 ```
 go test ./lab ./e2e/...           # 2 to 3 minutes
@@ -25,6 +34,7 @@ go test ./e2e -long -alone -run TestDeliveryToAHundredNodes -timeout 60m -v  # S
 - The test with 100 nodes needs 17 GB of free memory, and about 45 processors. A replaced data set of 100,000 entries costs each node up to two (2) seconds of processor time, and all nodes do this work at the same time.
 - On a smaller machine, it starts as many nodes as fit, says how many, and skips the result. Without `-alone`, it uses only a tenth of the processors.
 - Every program listens only on addresses of the own machine that begin with `127.`, and every file is in a temporary folder.
+- Between p2p-m and Postgres stands a gate of the lab. It speaks TLS, has a password of its own, and can cut a connection or lose the end of a transaction. So the tests can prove 504 and the search for the password.
 - `lab/other.go` writes bundles that p2p-m would never write, such as one with a wrong signature. Only for this, the tests use `pkg/contract` and `pkg/credential` of p2p-d.
 
 ## Run the faults
@@ -44,25 +54,41 @@ go test ./faults -opa <program> -run TestCompare -timeout 4h  # the same faults 
 - `TestFault06FullDisk` puts the data folder on a small volume of Docker (64 MB in memory), so it needs Docker and the image `alpine:3.23`. Without Docker it skips.
 - `TestCutOff` (SC-006) cuts a node off for two (2) minutes. `-cut-off 24h` makes it a full day.
 
+### Run the three p2p-m
+
+`TestThreeManagersWhileTheyDie` starts three p2p-m on one database. Twelve writers change data all the time. The test kills p2p-m with SIGKILL, and freezes them with SIGSTOP for 5 to 25 seconds. At least one p2p-m always lives. Many of these faults come while a p2p-m sends a root. The test then brings this root into the storage later, also after a newer one.
+
+```
+go test ./faults -run TestThreeManagersWhileTheyDie -v                     # one minute
+go test ./faults -run TestThreeManagersWhileTheyDie -v -long -timeout 30m  # ten minutes
+```
+
 ## Run against a real storage
 
-All other tests use a test server for S3. `TestStorage` also runs against a real storage, such as Cloudflare R2 or Amazon S3. It shows how this storage answers, and how fast p2p-m and one node are with it.
+All other tests use a test server for S3. `TestStorage` also runs against a real storage, such as Cloudflare R2 or Amazon S3. It has two sizes:
 
-You need Linux and everything from "Run the tests", also `versitygw`. Use a machine with a good connection and a right clock. The test uses no proxy.
+| Size | What it shows | Requests |
+|---|---|---|
+| small, with `-small` | Every kind of request that p2p sends, `p2p-m init`, a first bundle, two nodes, one change, and one cleaning | 63, and never more than 100 |
+| complete | The same with many and large files, many requests at the same time, and the times of p2p-m and one node | about 3,400 |
 
-**1. Make two new, empty buckets.** One is for the bundle, and one is for the own part of p2p-m. Turn on no versioning, no object lock, and no rule that deletes objects.
+Use the small one if the owner of the storage allows only a short test.
 
-**2. Make a key for these two buckets only.** It must read, list, write, and delete objects, and nothing else. You can also use one key for each bucket.
+You need Linux and everything from "Run the tests", also `versitygw` and the Postgres. Use a machine with a good connection and a right clock. The test uses no proxy.
 
-- R2: an API token of R2 with the permission "Object Read & Write", for these two buckets only. Cloudflare then shows an access key ID and a secret access key.
-- S3: a user with an access key and this policy. Put in the names of your buckets:
+**1. Make a new, empty bucket.** Turn on no versioning, no object lock, and no rule that deletes objects.
+
+**2. Make a key for this bucket only.** It must read, list, write, and delete objects, and nothing else.
+
+- R2: an API token of R2 with the permission "Object Read & Write", for this bucket only. Cloudflare then shows an access key ID and a secret access key.
+- S3: a user with an access key and this policy. Put in the name of your bucket:
 
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
-    {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": ["arn:aws:s3:::BUCKET-1", "arn:aws:s3:::BUCKET-2"]},
-    {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], "Resource": ["arn:aws:s3:::BUCKET-1/*", "arn:aws:s3:::BUCKET-2/*"]}
+    {"Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::BUCKET"},
+    {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::BUCKET/*"}
   ]
 }
 ```
@@ -83,18 +109,13 @@ access_key_id: YOUR-KEY-ID
 secret_access_key: YOUR-SECRET
 ```
 
-`places.yml` has the two places. `credentials_file` is the complete path of `key.yml`, and `~` does not work there:
+`places.yml` has the place. `credentials_file` is the complete path of `key.yml`, and `~` does not work there:
 
 ```yaml
 bundle:
   endpoint: https://ACCOUNT-ID.r2.cloudflarestorage.com
   region: auto
-  bucket: BUCKET-1
-  credentials_file: /home/YOU/p2p-storage/key.yml
-own_part:
-  endpoint: https://ACCOUNT-ID.r2.cloudflarestorage.com
-  region: auto
-  bucket: BUCKET-2
+  bucket: BUCKET
   credentials_file: /home/YOU/p2p-storage/key.yml
 ```
 
@@ -102,7 +123,18 @@ own_part:
 - For S3, the endpoint is `https://s3.REGION.amazonaws.com`, and the region is the one of the bucket, such as `eu-central-1`.
 - The file has no `folder`, because the test makes a folder of its own.
 
-**4. Run this command in the folder `proof`:**
+**4. Run one of these commands in the folder `proof`.** This is the small test:
+
+```
+go test ./e2e -run TestStorage -storage ~/p2p-storage/places.yml -small -v
+```
+
+- The test counts every request itself, also those of p2p-m and p2p-d. It stops with an error before request 101.
+- It always keeps back enough requests to delete everything.
+- The programs send their requests to the test, and the test sends them on. It signs each one again with your key, because the name of the host changes. So the small test does not show that the storage accepts the signature of p2p itself. The complete test shows it.
+- p2p-m deletes only files that are older than ten minutes. The small test does not wait for this. It makes the time of the last cleaning older in the database, and the files older in the list that p2p-m gets.
+
+This is the complete test:
 
 ```
 go test ./e2e -run TestStorage -storage ~/p2p-storage/places.yml -v -timeout 30m
@@ -115,30 +147,30 @@ go test ./e2e -run TestStorage -storage ~/p2p-storage/places.yml -v -long -timeo
 ```
 
 - The test first checks both files. If something is wrong, it says what, and sends nothing.
-- Then it lists, writes, reads, and deletes one (1) small object in each bucket. If one of these requests fails, the test stops there. The message says which bucket and which request it was.
-- Against the test server, it takes one (1) minute. A real storage answers more slowly, so expect some minutes.
-- It sends about 3,800 requests: 1,650 PUTs, 1,590 DELETEs, 560 GETs, and 13 lists. It writes about 40 MB and reads about 40 MB. The storage can charge a small amount for this.
+- Then it lists, writes, reads, and deletes one (1) small object. If one of these requests fails, the test stops there. The message says which request it was.
+- Against the test server, the complete test takes one (1) minute, and the small one 15 seconds. A real storage answers more slowly, so expect some minutes.
+- The complete test sends about 3,400 requests: 1,460 PUTs, 1,440 DELETEs, 520 GETs, and 7 lists. It writes about 32 MB and reads about 38 MB. The storage can charge a small amount for this.
 
-**5. Send the output.** It has two tables: the answers of the storage, and the times of p2p-m and one node. The line after them says whether everything was right. If the run failed, send the lines above the tables too.
+**5. Send the output.** It has two tables. For the complete test, these are the answers of the storage, and the times of p2p-m and one node. For the small one, these are the requests of each step, and all answers. The line after them says whether everything was right. If the run failed, send the lines above the tables too.
 
 - The output has no endpoint, no bucket, no account, and no key. In their place it says `(hidden)`.
 - "(wrong)" stands after an answer that p2p cannot use in this place. This is a result too, so send it.
 - 429 means "too many requests". In the row with the fast PUTs, it is a right answer.
-- p2p-m writes at most one time in each second, and a node looks every five (5) seconds. Times up to about six (6) seconds until the node decides are thus normal. The limit is 10 seconds (SC-005).
-- To test R2 and S3, make a `places.yml` for each, and run the command two times. The first table is always about the bucket of `bundle`.
+- p2p-m answers a change as soon as the database has it. The next bundle release then brings it into the storage, and a node looks every five (5) seconds. Times up to about seven (7) seconds until the node decides are thus normal. The limit is 10 seconds (SC-005).
+- Without `-storage`, the test judges this limit only with `-alone`, because other work on the machine makes the times longer.
+- To test R2 and S3, make a `places.yml` for each, and run the command two times.
 
-**6. Clean up.** Near its beginning, the output names a folder, such as `p2p-proof-1a2b3c4d`. The test works only in this folder, in both buckets, and deletes it at its end, also after a failure. Then it says for each bucket that the folder is empty. It asks one time for a bucket with a random name, which does not exist.
+**6. Clean up.** Near its beginning, the output names a folder, such as `p2p-proof-1a2b3c4d`. The test works only in this folder, and deletes it at its end, also after a failure. Then it says that the folder is empty. The complete test also asks one time for a bucket with a random name, which does not exist.
 
-If you stopped the test with Ctrl-C, if it was killed, or if the output says so, up to 1,500 objects are still there. Delete the folder in both buckets. The [AWS CLI](https://aws.amazon.com/cli/) can do this for S3 and for R2. Put in the folder from the output, your buckets, and your endpoint. The first command asks for the key, the secret, and the region:
+If you stopped the test with Ctrl-C, if it was killed, or if the output says so, up to 1,500 objects are still there. After the small test, these are at most 20. Delete the folder in the bucket. The [AWS CLI](https://aws.amazon.com/cli/) can do this for S3 and for R2. Put in the folder from the output, your bucket, and your endpoint. The first command asks for the key, the secret, and the region:
 
 ```
 aws configure --profile p2p-proof
-aws s3 rm s3://BUCKET-1/p2p-proof-1a2b3c4d/ --recursive --profile p2p-proof --endpoint-url https://ACCOUNT-ID.r2.cloudflarestorage.com
-aws s3 rm s3://BUCKET-2/p2p-proof-1a2b3c4d/ --recursive --profile p2p-proof --endpoint-url https://ACCOUNT-ID.r2.cloudflarestorage.com
+aws s3 rm s3://BUCKET/p2p-proof-1a2b3c4d/ --recursive --profile p2p-proof --endpoint-url https://ACCOUNT-ID.r2.cloudflarestorage.com
 ```
 
-- After such an end, also delete the folders `/tmp/TestStorage*` and `/tmp/p2p-lab-*` on your machine. The first ones name your endpoint and your buckets, but have no key for the storage.
-- When you need no more runs, delete the key, the two buckets, and the folder `~/p2p-storage`. `aws configure` also wrote the key into `~/.aws/credentials`.
+- After such an end, also delete the folders `/tmp/TestStorage*` and `/tmp/p2p-lab-*` on your machine. The first ones name your endpoint and your bucket, but have no key for the storage.
+- When you need no more runs, delete the key, the bucket, and the folder `~/p2p-storage`. `aws configure` also wrote the key into `~/.aws/credentials`.
 
 ## Compare the speed
 
