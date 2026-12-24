@@ -152,9 +152,9 @@ Neither system crashed in any fault.
 
 After the last repair of the proof, 15 complete runs passed, up to three at the same time. Ten (10) of them had the last programs, and five (5) the ones before.
 
-**Which programs had which test.** The last change is the faster stop of both services. With this last state ran: all tests of both repositories, the end-to-end tests, fault 12, and all 206 checks of both images.
+**Which programs had which test.** The last change is the faster stop of both services. With this last state ran: all tests of both repositories, the end-to-end tests, and all 206 checks of both images. Fault 12 ran a few minutes earlier. After it, only the moment changed when the time limit of a stop begins.
 
-The speed, the memory, all other faults, the random kills, and the random inputs ran one to two hours before, with p2p-d `f8b5418` and p2p-m `bf9fe77`. Nothing but the stop changed after them.
+The speed, the memory, all other faults, the random kills, and the random inputs ran one to two hours before, with p2p-d `f8b5418` and p2p-m `bf9fe77`. After them, only the code changed that accepts and ends connections. For each request, it now also takes a lock that belongs to this one connection. We have not measured yet what this costs.
 
 These ran two to three hours before that, with p2p-d `1454ca1` and p2p-m `19a3667`: SC-003, the long search of SC-012, the guide, the 1.7 seconds of a new container, and the two rows about p2p-m with 2 GB. After them, only these parts of the programs changed:
 - A name in a policy file can only have the letters `a` to `z` and `A` to `Z`, digits, and `_`.
