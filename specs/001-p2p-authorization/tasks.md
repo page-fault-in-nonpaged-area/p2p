@@ -22,8 +22,8 @@
 | `After` | Tasks that must be finished before |
 | `Files` | The only files that this task can create or change. A name that ends with `/` means everything below it |
 | `Covers` | Requirements and success criteria |
-| `Read` | The documents that the task needs. Fields such as `Entity.field` are defined in `data-model.md` |
-| `Proof` | Commands that must pass. Only `make standards` ends with an error with version 1.0.5 of the code checker, because it refuses the digit in the state codes |
+| `Read` | The documents that the task needs. Fields such as `Entity.field` are defined in `data-model.md`. A finished task can name a field that is not there any more |
+| `Proof` | Commands that must pass |
 | `Kind` | Missing for ordinary work. `exclusive`: alone on the test machine, by the main session. `long`: runs for hours. `person`: needs the project owner |
 
 Only the main session ticks boxes, with `tools/tasks.py tick`, after somebody else checked the work.
@@ -681,7 +681,7 @@ Waits for: `together`
 - [ ] T052 Run `p2p/proof/e2e/storage_test.go` against real R2 and S3 buckets, with keys from the project owner, and correct the tables in `storage-format.md` where a real answer differs.
   - Lane: real-storage
   - After: T047
-  - Files: `p2p/proof/e2e/storage_test.go`, `p2p/specs/001-p2p-authorization/contracts/storage-format.md`
+  - Files: `p2p/specs/001-p2p-authorization/contracts/storage-format.md`
   - Covers: FR-049, SC-005
   - Read: `contracts/storage-format.md` 8
   - Proof: `go -C p2p/proof test -count=1 -run TestStorage ./e2e -storage <file>`
@@ -729,11 +729,157 @@ Waits for: `together`
 
 ---
 
+## Phase 10: p2p-m on Postgres
+
+**Purpose**: Several p2p-m can run on one database, a person can repair the tables with SQL, and a bundle goes into the storage with a bundle release (FR-049, FR-056, FR-066). The nodes, the guard, and the form of the bundle stay as they are.
+
+The finished tasks before this phase describe p2p-m as it was before. Where they say something else, this phase counts. Run the open tasks T051, T052, T054, and T055 after this phase, because they also test p2p-m.
+
+Everything that `decisions.md` does not name under "p2p-m on Postgres" stays as it is: state codes, texts, limits, and the order of the checks. An existing test keeps what it expects, except where a contract changed.
+
+### Lane `postgres-base`
+
+Waits for: `together`, `speed`, `faults`, `guides`
+
+- [X] T056 Change the client for the storage in `p2p-d/internal/p2p-d/adapters/repos/v1/objectstore/`: it can write without a condition, and a list gives the age of each file by the clock of the storage. Renew the copy in p2p-m.
+  - Lane: postgres-base
+  - After: T047, T048, T050, T053
+  - Files: `p2p-d/internal/p2p-d/adapters/repos/v1/objectstore/`, `p2p-d/internal/p2p-d/domain/v1/bundle/`, `p2p-d/pkg/bundle/`, `p2p-m/third_party/p2p-d/`
+  - Covers: FR-037, FR-049
+  - Read: `contracts/storage-format.md` 8.3, 8.4 and 8.7; `research.md` 6
+  - Proof: `go -C p2p-d test -count=1 ./internal/p2p-d/adapters/repos/v1/objectstore ./internal/p2p-d/domain/v1/bundle`; `make -C p2p-m shared-check`
+- [ ] T057 Change the rules in `p2p-m/internal/p2p-m/domain/v1/`: a request names what it needs, a rule changes a draft, and the draft gives the differences to write. Add three rules for requests: no character U+0000 in names, descriptions, reasons, metadata, and keys, a maximum of 2,600 bytes for a key, and at most 100,000 entries and keys without `replace_all`. Add the package `release`, which judges the storage and makes the shards, and a store with the same rules in `p2p-m/internal/p2p-m/testutil/memory/`. Compare the old rules with the new ones by the same random changes.
+  - Lane: postgres-base
+  - After: T056
+  - Files: `p2p-m/internal/p2p-m/domain/v1/`, `p2p-m/internal/p2p-m/testutil/memory/`
+  - Covers: FR-030, FR-038, FR-040, FR-045, FR-055, FR-056, FR-066
+  - Read: `contracts/storage-format.md` 6 to 8; `contracts/credentials.md` 9; `contracts/config.md` 10; `contracts/records.md` 3 and 7.3; `data-model.md` 5 to 13 and 16 to 24. Fields: `Association.since`, `DataSet.revision`, `DataSet.entry_count`, `DataSet.entry_bytes`, `Entry.changed`, `RemovedEntry.key`, `RemovedEntry.changed`, `RemovedEntry.removed_at`, `ChangeRecord.database_user`, `ChangeRecord.table`, `ChangeRecord.operation`
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/domain/... ./internal/p2p-m/testutil/...`
+- [ ] T058 Write the connection, the tables, and one transaction for each change in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`, first for `create_app`, `set_access`, and `change_data`. Measure how long a change holds up the others. After this task, the interfaces stay.
+  - Lane: postgres-base
+  - After: T057
+  - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`, `p2p-m/go.mod`, `p2p-m/go.sum`
+  - Covers: FR-020, FR-048, FR-049, FR-066
+  - Read: `contracts/database.sql`; `contracts/database.md`; `contracts/config.md` 5 and 10; `research.md` 8. Fields: `App.created_at`, `Lock.created_at`, `Installation.series`, `Installation.count`, `Installation.changed_by_hand`, `Installation.counted_in`, `Installation.recounted`, `Installation.bundle_bytes`, `Installation.master_key_digest`, `Installation.revision_key`
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/adapters/repos/v1/postgres/...` with `P2P_TEST_DATABASE` on Postgres 15 and on 18, and no skipped test
+
+### Lane `postgres-state`
+
+Waits for: `postgres-base`
+
+- [ ] T059 [P] Write all other reads and changes in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`: lists, large reads, a large `replace_all`, a publication with `copy_data`, and changes by hand. The same random changes must give the same result here and in the store in memory.
+  - Lane: postgres-state
+  - After: T058
+  - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`
+  - Covers: FR-030, FR-035, FR-039, FR-040, FR-043, FR-045, FR-066
+  - Read: `contracts/database.sql`; `contracts/database.md` 1 to 5; `contracts/storage-format.md` 7; `contracts/config.md` 10
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/adapters/repos/v1/postgres/...`
+- [ ] T060 [P] Write the bundle release, the new series, the cleaning, and the sending of the log in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`. Tests stop each of them at every step, with several p2p-m on one database, and with late, wrong, and missing answers of the storage.
+  - Lane: postgres-state
+  - After: T059
+  - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`
+  - Covers: FR-037, FR-048, FR-049, FR-050, FR-052, FR-056, FR-057, FR-066
+  - Read: `contracts/storage-format.md` 8; `contracts/records.md` 3.5 and 3.6. Fields: `BundleRelease.root`, `BundleRelease.built`, `BundleRelease.released`, `BundleRelease.done_at`, `BundleRelease.cleaned_at`, `BundleRelease.problem`, `BundleRelease.problem_detail`
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/adapters/repos/v1/postgres/...`
+
+### Lane `postgres-operations`
+
+Waits for: `postgres-base`
+
+- [ ] T061 [P] Move every operation of the API in `p2p-m/internal/p2p-m/app/command/v1/` to the new interfaces, with the messages about the next bundle release and the answers for the rules of T057. Write `release_bundle` with its two addresses in `p2p-m/internal/p2p-m/ports/v1/http/`, and remove `compare_state`.
+  - Lane: postgres-operations
+  - After: T058
+  - Files: `p2p-m/internal/p2p-m/app/command/v1/apps/`, `p2p-m/internal/p2p-m/app/command/v1/associations/`, `p2p-m/internal/p2p-m/app/command/v1/entries/`, `p2p-m/internal/p2p-m/app/command/v1/health/`, `p2p-m/internal/p2p-m/app/command/v1/locks/`, `p2p-m/internal/p2p-m/app/command/v1/sharedpolicies/`, `p2p-m/internal/p2p-m/app/command/v1/upkeep/`, `p2p-m/internal/p2p-m/app/command/v1/versions/`, `p2p-m/internal/p2p-m/app/command/registry.md`, `p2p-m/internal/p2p-m/ports/v1/http/`
+  - Covers: FR-028, FR-038, FR-040, FR-049, FR-055, FR-056, FR-059, FR-065
+  - Read: `contracts/p2p-m.openapi.yml`; `contracts/commands.md` 1.8; `contracts/credentials.md` 9 and 10; `contracts/records.md` 7.3
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/app/command/v1/... ./internal/p2p-m/ports/v1/http/...`
+
+### Lane `postgres-host`
+
+Waits for: `postgres-base`
+
+- [ ] T062 [P] Read the settings of the database in `p2p-m/internal/p2p-m/internalconfig/`, and let `init` and `master-key` in `p2p-m/internal/p2p-m/app/command/v1/host/` run beside `serve`. Remove `take-over`, `put-back`, and their settings.
+  - Lane: postgres-host
+  - After: T058
+  - Files: `p2p-m/internal/p2p-m/internalconfig/`, `p2p-m/config/`, `p2p-m/internal/p2p-m/app/command/v1/host/`, `p2p-m/internal/p2p-m/ports/v1/cli/`
+  - Covers: FR-020, FR-047, FR-058, FR-065, FR-066
+  - Read: `contracts/config.md`; `contracts/commands.md` 3. Fields: `ManageSettings.database`, `ManageSettings.database_password_file`
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/internalconfig/... ./internal/p2p-m/app/command/v1/host/... ./internal/p2p-m/ports/v1/cli/...`
+
+### Lane `postgres-service`
+
+Waits for: `postgres-state`, `postgres-operations`, `postgres-host`
+
+- [ ] T063 Put the service together in `p2p-m/internal/p2p-m/service/`, remove the old state in files, and prove the running program: all user stories over the API, two programs on one database, a restart, a kill at any moment, and a restored database.
+  - Lane: postgres-service
+  - After: T060, T061, T062
+  - Files: `p2p-m/internal/p2p-m/service/`, `p2p-m/internal/p2p-m/adapters/repos/v1/`, `p2p-m/internal/p2p-m/app/command/v1/commands.go`, `p2p-m/cmd/p2p-m/`
+  - Covers: FR-047, FR-048, FR-056, FR-065, FR-066, SC-008
+  - Read: `contracts/commands.md` 3; `contracts/code-map.md`
+  - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/service/...`; `make -C p2p-m standards`; `make -C p2p-m shared-check`
+
+### Lane `postgres-image`
+
+Waits for: `postgres-service`
+
+- [ ] T064 [P] Add Postgres to the examples in `p2p-m/deploy/`, for Docker Compose and for Kubernetes with several p2p-m, and write in `p2p-m/docs/` how to set up the database, make a backup, restore it, and give a person the rights for a repair.
+  - Lane: postgres-image
+  - After: T063
+  - Files: `p2p-m/deploy/`, `p2p-m/docs/`, `p2p-m/README.md`, `p2p-m/AGENTS.md`, `p2p-m/make/`, `p2p-m/Makefile`
+  - Covers: FR-056, FR-057, FR-065, FR-066
+  - Read: every line of `spec.md` with `The documentation MUST`; `contracts/commands.md` 1.8 and 3.6; `contracts/config.md` 5 to 7; `contracts/database.md`
+  - Proof: `make -C p2p-m image`; `test -s p2p-m/docs/operate.md`
+
+### Lane `postgres-together`
+
+Waits for: `postgres-service`
+
+- [ ] T065 [P] Give the programs in `p2p/proof/lab/` a Postgres and one bucket, and prove both programs together again from outside. Every command of `quickstart.md` runs without a wrong line.
+  - Lane: postgres-together
+  - After: T063
+  - Files: `p2p/proof/lab/`, `p2p/proof/README.md`, `p2p/proof/go.mod`, `p2p/proof/go.sum`, `p2p/proof/e2e/main_test.go`, `p2p/proof/e2e/node_operations_test.go`, `p2p/proof/e2e/operations_test.go`, `p2p/proof/e2e/records_test.go`, `p2p/proof/e2e/rights_test.go`, `p2p/proof/e2e/secrets_test.go`, `p2p/proof/e2e/storage_test.go`, `p2p/proof/e2e/versions_test.go`, `p2p/proof/e2e/api/`
+  - Covers: FR-049, FR-056, FR-059, FR-066, SC-005, SC-007, SC-008, SC-010
+  - Read: `quickstart.md`; `contracts/commands.md` 1.8 and 3
+  - Proof: `go -C p2p/proof test -count=1 ./e2e`; `python3 p2p/specs/001-p2p-authorization/tools/quickstart.py`
+- [ ] T066 [P] Send the same random requests to the p2p-m before this phase and to the new one, with a program in `p2p/proof/twin/`. Only the differences that `decisions.md` names under "p2p-m on Postgres" can appear.
+  - Lane: postgres-together
+  - After: T065
+  - Files: `p2p/proof/twin/`
+  - Covers: FR-028, FR-040, FR-059, SC-007
+  - Read: `decisions.md` p2p-m on Postgres; `contracts/p2p-m.openapi.yml`
+  - Proof: `go -C p2p/proof test -count=1 ./twin`
+
+### Lane `postgres-attack`
+
+Waits for: `postgres-image`, `postgres-together`
+
+- [ ] T067 Attack the finished p2p-m with `p2p/proof/faults/`: a kill at each step, several p2p-m, one of them that hangs, a storage that is away or restored, a change by hand up to a node, an entry that does not fit its contract, and 100 requests each second. Each mistake gets a test that failed before its repair.
+  - Lane: postgres-attack
+  - After: T064, T066
+  - Files: `p2p/proof/faults/`, `p2p-m/internal/p2p-m/`
+  - Covers: FR-048, FR-049, FR-050, FR-056, FR-066, SC-002, SC-006
+  - Read: `spec.md` Faults for SC-002; `contracts/storage-format.md` 8.5 and 8.6
+  - Proof: `go -C p2p/proof test -count=1 ./faults`
+  - Kind: exclusive
+- [ ] T068 Measure changes each second, the time that a large change holds up the others, the memory, and the delivery to the nodes, and run p2p-m one time against Garage. Write the results into `p2p/proof/RESULTS.md`.
+  - Lane: postgres-attack
+  - After: T067
+  - Files: `p2p/proof/RESULTS.md`
+  - Covers: FR-049, SC-005, SC-011
+  - Read: `research.md` 8 and 17; `p2p/proof/README.md`
+  - Proof: `grep -q 'Postgres' p2p/proof/RESULTS.md`; `grep -q 'Garage' p2p/proof/RESULTS.md`
+  - Kind: exclusive
+
+**Checkpoint**: Two p2p-m share one database. No accepted change is lost, no older state reaches a node in silence, and a repair with SQL reaches every node.
+
+---
+
 ## Dependencies and order
 
 - `python3 p2p/specs/001-p2p-authorization/tools/tasks.py waves` prints the exact order.
 - User Story 1 needs no p2p-m. It can be finished and shown first.
 - User Stories 2 to 6 need p2p-m. Their rules, saving, and operations are lanes of their own, and most of them run at the same time.
+- p2p-m on Postgres needs the finished p2p-m, because the old and the new program are compared. After T058, its other lanes run at the same time.
 - Measurements and faults run alone on the test machine.
 
 ## Examples of parallel work
@@ -745,6 +891,7 @@ Waits for: `together`
 | User Story 2 | `rights`, `lock`, `journal`, `host-files`, `disk`, `ports-m`, and `settings-m`, then `state` and `commit`, then `rules` and `saving` |
 | User Stories 3 to 5 | `publishing`, `data-operations`, and `host-operations` |
 | Polish | `together` and `speed` |
+| p2p-m on Postgres | `postgres-state`, `postgres-operations`, and `postgres-host`, then `postgres-image` and `postgres-together` |
 
 ## How to go on
 

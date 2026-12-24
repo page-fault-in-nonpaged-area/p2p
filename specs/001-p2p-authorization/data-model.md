@@ -11,6 +11,7 @@ This document lists every entity of p2p with its fields, types, limits, relation
 | M and a name, such as M `NewApp` | The schema or operation in `contracts/p2p-m.openapi.yml` |
 | D and a name, such as D `Bundle` | The schema or operation in `contracts/p2p-d.openapi.yml` |
 | storage | `storage-format.md` |
+| tables | `database.sql`. `database.md` explains it |
 | policy | `policy-file.md` |
 | credentials, records, config, commands | `credentials.md`, `records.md`, `config.md`, `commands.md` |
 | **here** | This document is the only source. Section 27 lists all of these rules |
@@ -18,12 +19,13 @@ This document lists every entity of p2p with its fields, types, limits, relation
 **Names.**
 
 - A constrained field has the name `Entity.field`, such as `App.name`. Tasks and tests cite it in exactly this form.
-- The field has the name that it has in `storage-format.md`, also if the API uses another one. The column "Rule" then names the other one.
+- The field has the name that it has in `storage-format.md`, also if the API uses another one. The column "Rule" then names the other one. A field that is not in the bundle has the name of its column in `database.sql`. The table below names the exceptions.
 - `Place.endpoint` and the other fields of `Place` belong to each setting that names a place in the storage.
 - A setting inside the group `limits` has the prefix `limits_`. Example: `limits.decision_time` in `p2p-d.yml` is `NodeSettings.limits_decision_time`.
-- "Computed" means that p2p never stores the field. "Memory" means that a restart loses it.
+- "Computed" means that p2p never stores the field. "Database only" means that the field is not in the bundle, so no node ever sees it.
+- "Never changes" means that no request can change the field. A person can change it by hand, if `database.md` names its table.
 - A word such as `check_failed` or `over_limit` is the short name of a cause. For each operation, `x-causes` in the API files gives each state (HTTP status and case) its name. Several states can have the same name. A refusal does not have this word. It has `message` and `state`, and a program decides from `state`. In the health check, `not_ready` is a value of `status`.
-- `pull_bundle` (function `0004` in the state code) and `send_records` (`0005`) are the commands behind the local port of p2p-d. `compare_state` (`000q`), `clean_storage` (`000r`), and `send_log` (`000s`) are those behind the local port of p2p-m. A scheduler calls them (FR-065). The API files do not have them (commands 1.8).
+- `pull_bundle` (function `0004` in the state code) and `send_records` (`0005`) are the commands behind the local port of p2p-d. `clean_storage` (`000r`) and `send_log` (`000s`) are those behind the local port of p2p-m. A scheduler calls them (FR-065). The API files do not have them (commands 1.8). The scheduler of p2p-m also calls `release_bundle` (`000y`), which is in the API file too.
 
 **Words for types.**
 
@@ -31,12 +33,32 @@ This document lists every entity of p2p with its fields, types, limits, relation
 |---|---|---|
 | text | Valid UTF-8. A length counts Unicode characters (code points), not bytes, except if the rule says bytes | `Billing page` has 12 |
 | number | A whole number from 0 to 9,007,199,254,740,991, except if the rule says something else | `4711` |
-| time | UTC with whole seconds in the storage, and with three (3) digits after the second in records | `2026-12-22T09:00:00Z`, `2026-12-22T09:05:00.123Z` |
-| digest | SHA-256 as 64 small hex characters | `0186f8005fce590dffd9c7b8f8670f56aca588c02d26717bd17a5821c1bca150` |
+| time | UTC with whole seconds in the storage and in the API, and with three (3) digits after the second in records | `2026-12-22T09:00:00Z`, `2026-12-22T09:05:00.123Z` |
+| digest | SHA-256 as 64 small hex characters. In the database, it is 32 bytes | `0186f8005fce590dffd9c7b8f8670f56aca588c02d26717bd17a5821c1bca150` |
 | reference | An object with the digest of a file and its size in bytes | `{"sha256":"0186...a150","size":217}` |
 | ID | A prefix and small letters or digits. See `App.app` | `lock_b7x4t1n8` |
 
-An optional field without a value is left out. It is never null and never empty (storage 2.2).
+An optional field without a value is left out. It is never null and never empty (storage 2.2). In the database, it is NULL.
+
+**Tables.** p2p-m keeps every entity in the tables of its database. The bundle is made from them (storage 6).
+
+| Entity | Table | Columns with another name than the field |
+|---|---|---|
+| `App` | `apps` | `App.app`: `id` |
+| `Lock`, `CurrentVersion` | `locks` | `Lock.lock`: `id`. `CurrentVersion.version`: `current_version` |
+| `Version` | `policy_versions` | `Version.file`: `policy_sha256`. `Version.shared_policy`: `shared_policy_id` |
+| `PolicyFile` | `policy_files` | `PolicyFile.bytes`: `content`. `Version.facts`: `facts` |
+| `Contract` | none. It is the column `contract` of `policy_versions` and `shared_policies` | |
+| `DataSet` | `policy_data` | |
+| `Entry` | `policy_data_entries` | |
+| `RemovedEntry` | `removed_entries` | |
+| `Association` | `associations`. For a request that waits, `association_requests` | `Association.app`: `app_id` |
+| `SharedPolicy` | `shared_policies` | `SharedPolicy.shared_policy`: `id`. `SharedPolicy.app`: `app_id`. `SharedPolicy.file`: `policy_sha256` |
+| `Installation` | `installation` | `Installation.installation`: `id` |
+| `BundleRelease` | `bundle_release` | |
+| `ChangeRecord` | `change_log`, until the receiver has it | the whole record is the text `line` |
+
+The table `bundle_parts` remembers how the last bundle release cut each data set. p2p-m can make it again at any time. The table `schema_migrations` has the number of each change of the tables (`database.md`, section 6).
 
 ## 2. Relationships
 
@@ -50,13 +72,13 @@ An optional field without a value is left out. It is never null and never empty 
 | Version | Policy file | exactly 1. A file can have many versions | `Version.file` |
 | Version | Contract | exactly 1. A contract can have many versions | `Version.contract` |
 | Version | Data set | exactly one (1) for each name in its contract | `Version.data` |
-| Data set | Entry | 0 to many | `DataSet.parts` |
-| Data set name in a lock | Revision | exactly 1 at a time, for all versions of the lock | `Lock.data_sets` |
+| Data set | Entry | 0 to many | `policy_data_id` of the entry. In the bundle, `DataSet.parts` |
+| Data set name in a lock | Revision | exactly 1 at a time, for all versions of the lock | `DataSet.revision` |
 | Version | Shared policy or built-in policy | 0 or 1. It is only a note about the origin, never a pointer to the content | `Version.shared_policy`, `Version.built_in` |
 | Shared policy | Policy file and contract | exactly 1 of each | `SharedPolicy.file`, `SharedPolicy.contract` |
-| Installation | Root | exactly 2, one for the own part and one for the bundle | `Root.installation` |
+| Installation | Root | 0 or 1. None before the first bundle release of a series | `Root.installation` |
 | Root | Shard | exactly 256 | `Root.shards` |
-| Shard | App, lock, shared policy | 0 to many | the SHA-256 of the ID |
+| Shard | App, lock | 0 to many | the SHA-256 of the ID |
 | Node | Snapshot | 0 or 1 at a time | memory |
 
 **A version points to the content, never to the shared policy.** It holds the SHA-256 of the policy file. The API speaks of a copy, because the lock behaves as if it had one. Many locks that use one (1) shared policy thus name one (1) file, and the deletion of the shared policy changes none of them (FR-060, FR-063).
@@ -67,27 +89,28 @@ An optional field without a value is left out. It is never null and never empty 
 |---|---|---|
 | App | its digests, its associations with their requests, its shared policies (FR-044) | locks that it owned, their versions and data, and its ID in `Version.shared_by` |
 | Lock | its versions, its data, all its associations and requests (FR-031) | shared policies |
-| Version | its data (FR-037) | `Lock.highest_version`, `Lock.next_version`, the counts of data sets that another version still has |
+| Version | its data (FR-037) | `Lock.highest_version`, `Lock.next_version`, the data sets of the other versions |
 | Shared policy | nothing | every version that came from it (FR-060) |
 | Association | its request | what the app changed before (FR-033) |
 
-Each deletion is one (1) save. A file goes from the storage within one (1) hour after the last root that named it (FR-037). It stays while any root names the same bytes.
+Each deletion is one (1) change. From this moment, no query finds the deleted content. The files and the log of Postgres can keep its bytes for longer (FR-037). A file goes from the storage within one (1) hour after the last root that named it. It stays while the newest root names the same bytes.
 
-In all tables, "gone for ever" has one (1) exception. After someone takes over a backup, everything from the time of the backup is back, also deleted apps with their secrets. The person then deletes them again (credentials 6).
+In all tables, "gone for ever" has one (1) exception. After someone restores a backup of the database, everything from the time of the backup is back, also deleted apps with their secrets. The person then deletes them again (credentials 6).
 
 ## 3. App (`App`)
 
-A registered program. It exists in the own part and, with fewer fields, in the bundle.
+A registered program. It exists in the database and, with fewer fields, in the bundle.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `App.app` | ID | `^app_[a-z0-9]+$`. p2p makes `app_` and 26 characters in the form of `records.md`, section 1.1, such as `app_01maefycpv7q2m9x4t6b8n1c3d`. Every reader accepts the pattern, not only this length. An ID never comes back | M `AppId`. Length: **here** (FR-028) |
-| `App.name` | text | 1 to 200 characters. Never changes. Two apps can have the same name | M `NewApp` (FR-028) |
-| `App.metadata` | object of texts | A maximum of 50 pairs, and of 16 KiB (16,384 bytes) for all keys and texts together, in UTF-8. Reason: p2p-m keeps them in memory, and `create_app` needs no credential. Key and text have 1 to 500 characters each. One request changes one (1) pair, and an empty text removes it | M `Metadata`, M `PairValue` (FR-028) |
-| `App.secret_digest` | digest | Own part only. SHA-256 of the complete secret | credentials 3 (FR-028) |
-| `App.app_pass_digest` | digest | Own part, and in the bundle as `pass_digest`. Two (2) apps never have the same one | credentials 3, storage 4 (FR-014, FR-019) |
-| `App.data_pass_digest` | digest | Own part only | credentials 3 (FR-041) |
-| `App.publish_pass_digest` | digest | Own part only | credentials 3 (FR-062) |
+| `App.name` | text | 1 to 200 characters. Never changes. Two apps can have the same name. Database only | M `NewApp` (FR-028) |
+| `App.metadata` | object of texts | A maximum of 50 pairs, and of 16 KiB (16,384 bytes) for all keys and texts together, in UTF-8. Reason: `create_app` needs no credential, so anyone could otherwise fill the database. Key and text have 1 to 500 characters each. One request changes one (1) pair, and an empty text removes it. Database only | M `Metadata`, M `PairValue` (FR-028) |
+| `App.secret_digest` | digest | Database only. SHA-256 of the complete secret | credentials 3 (FR-028) |
+| `App.app_pass_digest` | digest | In the bundle, it is `pass_digest`. Two (2) apps never have the same one | credentials 3, storage 4 (FR-014, FR-019) |
+| `App.data_pass_digest` | digest | Database only | credentials 3 (FR-041) |
+| `App.publish_pass_digest` | digest | Database only | credentials 3 (FR-062) |
+| `App.created_at` | time | When the app was created. Database only, and the API does not show it | tables |
 | `App.lock_count` | number | Computed. Locks where the app has `owner`. The limit is `ManageSettings.limits_locks_per_app` | FR-030 |
 | `App.lock_space` | number of bytes | Computed. The sum of `Lock.space` over these locks. The limit is `ManageSettings.limits_lock_space_per_app` | FR-030. How to count: **here** |
 | `App.shared_policy_count` | number | Computed. The limit is `ManageSettings.limits_shared_policies_per_app` | FR-030 |
@@ -103,7 +126,7 @@ The number of apps has the limit `ManageSettings.limits_apps`.
 | works | `update_app` | works, with another pair | the app itself or the master key. A new key needs fewer than 50 pairs |
 | works | `delete_app` | gone for ever | the app itself or the master key |
 
-No app is ever blocked, renamed, or brought back.
+No request ever blocks, renames, or brings back an app.
 
 ## 4. Secret and passes (`Secret`)
 
@@ -123,7 +146,7 @@ Vectors for tests: `credentials.md`, section 11.
 | State | Event | New state |
 |---|---|---|
 | does not exist | `create_app` | works. All three (3) passes work too, before anyone makes them |
-| works | `delete_app` | p2p-m refuses the secret and its passes from this save on. A node refuses the app pass when it uses the bundle of this save or a later one |
+| works | `delete_app` | p2p-m refuses the secret and its passes from this change on. A node refuses the app pass when it uses a bundle with this change |
 
 Nothing else ends or replaces a secret, also not the master key (FR-046).
 
@@ -132,15 +155,15 @@ Nothing else ends or replaces a secret, also not the master key (FR-046).
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `Lock.lock` | ID | `^lock_[a-z0-9]+$`. Made as `App.app`, with the prefix `lock_`. Never comes back | M `LockId`. Length: **here** (FR-028) |
-| `Lock.name` | text | 1 to 200 characters. Never changes. Own part only | M `NewLock` (FR-032) |
-| `Lock.description` | text | 1 to 4,000 characters. Never changes. Own part only | M `NewLock` (FR-032) |
-| `Lock.metadata` | object of texts | As `App.metadata`. Own part only | M `Metadata` (FR-028) |
-| `Lock.access` | list of associations | Own part only. Sorted by app. Each app is there one (1) time. An app with `none` and without a request is not in the list | storage 6.3 (FR-033) |
+| `Lock.name` | text | 1 to 200 characters. Never changes. Database only | M `NewLock` (FR-032) |
+| `Lock.description` | text | 1 to 4,000 characters. Never changes. Database only | M `NewLock` (FR-032) |
+| `Lock.metadata` | object of texts | As `App.metadata`. Database only | M `Metadata` (FR-028) |
+| `Lock.access` | list of associations | Database only. Each app is there one (1) time. An app with `none` and without a request is not there | tables (FR-033) |
 | `Lock.versions` | list of versions | Sorted by number. Each number is there one (1) time | storage 2.2 |
-| `Lock.current_version` | number, optional | See section 6 | storage 6.2 (FR-064) |
-| `Lock.highest_version` | number | The highest number that the lock ever had, or 0. It never gets smaller. In a loaded document it can be missing or too low. The node then takes the highest number in `versions` | storage 6.2 and 10, D `Bundle` (FR-002, FR-035) |
-| `Lock.next_version` | number, 1 or more | Own part only. Always higher than `Lock.highest_version`. `take-over` and `put-back` can add 100 | storage 6.2, commands 3.6 (FR-035, FR-056) |
-| `Lock.data_sets` | object: name to count | Own part only. One (1) name for each data set in any version. The value is the count of the last save that changed it in any version | storage 6.2 and 7.2 (FR-040) |
+| `Lock.current_version` | number, optional | See section 6 | storage 4 (FR-064) |
+| `Lock.highest_version` | number | The highest number that the lock ever had, or 0. It never gets smaller. In a loaded document, or after a change by hand, it can be too low. In a loaded document it can also be missing. p2p then takes the highest number in `versions` | storage 6 and 10, D `Bundle` (FR-002, FR-035) |
+| `Lock.next_version` | number, 1 or more | Database only. Always higher than `Lock.highest_version`, also after a change by hand of a version. A new series adds 100 | storage 6 and 8.8 (FR-035, FR-056) |
+| `Lock.created_at` | time | When the lock was created. Database only, and the API does not show it | tables |
 | `Lock.status` | text | Computed. `policy_required`, `data_required`, or `ready`, see below | M `LockSummary` (FR-031) |
 | `Lock.space` | number of bytes | Computed. For each of its versions: `Version.space`, plus the length of `Version.description` in bytes of UTF-8. If the lock has no owner, its own limit is `ManageSettings.limits_lock_space_per_app` | FR-030. How to count: **here** |
 
@@ -207,16 +230,16 @@ The rule "all filled" stays true after a switch, because a filled data set never
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `Version.version` | number, 1 or more | p2p-m gives it: the value of `Lock.next_version`. Never given again, also not after a deletion. A loaded document can name any number | M `VersionNumber`, storage 6.2 (FR-014, FR-035) |
-| `Version.description` | text | 1 to 4,000 characters. Never changes. Own part only | M `PolicyForm` (FR-032) |
-| `Version.published_at` | time | When the save applied the publication. Own part only | storage 6.4 (FR-032) |
+| `Version.version` | number, 1 or more | p2p-m gives it: the value of `Lock.next_version`. Never given again, also not after a deletion. A loaded document can name any number | M `VersionNumber`, storage 6 (FR-014, FR-035) |
+| `Version.description` | text | 1 to 4,000 characters. Never changes. Database only | M `PolicyForm` (FR-032) |
+| `Version.published_at` | time | When p2p-m made the publication. Database only | tables (FR-032) |
 | `Version.file` | reference | The policy file. Never changes | storage 4 (FR-035, FR-063) |
 | `Version.contract` | reference | The contract. Never changes | storage 4 (FR-038) |
-| `Version.built_in` | text, optional | The name of a built-in policy. Own part only | M `Policy`, storage 6.4 (FR-061) |
-| `Version.shared_policy` | ID, optional | Stays after someone deleted the shared policy. Own part only. Never together with `Version.built_in` | M `Policy`, storage 6.4 (FR-060) |
-| `Version.shared_by` | ID, optional | The app that shared it. Only together with `Version.shared_policy`. Missing if the master key shared it. Own part only | M `Policy`, storage 6.4 (FR-060) |
-| `Version.data` | object: name to data set | Own part: one (1) for every name in the contract. Bundle: only the filled ones | storage 4 and 6.4 (FR-034) |
-| `Version.facts` | object of facts | Computed from the policy file. Never stored | storage 6.2, policy 2 (FR-032) |
+| `Version.built_in` | text, optional | The name of a built-in policy. Database only | M `Policy`, tables (FR-061) |
+| `Version.shared_policy` | ID, optional | Stays after someone deleted the shared policy. Database only. Never together with `Version.built_in` | M `Policy`, tables (FR-060) |
+| `Version.shared_by` | ID, optional | The app that shared it. Only together with `Version.shared_policy`. Missing if the master key shared it. Database only | M `Policy`, tables (FR-060) |
+| `Version.data` | object: name to data set | Database: one (1) for every name in the contract. Bundle: only the filled ones | storage 4 and 6 (FR-034) |
+| `Version.facts` | object of facts | p2p-m computes them from the policy file, and stores them beside it. Database only. JSON `null` if the file does not load | tables, policy 2 (FR-032) |
 | `Version.space` | number of bytes | Computed. See below | FR-030. How to count: **here** |
 
 **Source of a version.** Exactly one (1) of three (3), in one request (FR-035).
@@ -239,13 +262,19 @@ p2p-m checks this before it looks up the shared policy, and also if `copy_data` 
 
 1. the size of the policy file
 2. the size of the contract in canonical form
-3. for each data set, the sizes of its parts in the form of the bundle, so without counts and without marks. An unfilled data set with single entries counts in the same way
+3. for each data set, the sizes of its entries. An unfilled data set with single entries counts in the same way
 
-Every version counts in full, also if its files have the same bytes as others. Names, metadata, and the description of the lock do not count.
+**Bytes of an entry.** The size of an entry is the sum of these numbers:
 
-**Bytes of a lock and of an app.** `Lock.space` adds the description of each version to the sum of `Version.space`. `App.lock_space` is only the sum of `Lock.space`, so each description counts one (1) time. Reason: without this, many tiny versions with long descriptions fill the own part.
+- the bytes of all texts of the key in UTF-8, plus 3 for each text
+- the bytes of the value as it is in the database, which is its canonical form if p2p-m wrote it
+- 5
 
-Example: version 1 in `storage-format.md`, section 6.5, has 217 + 214 + 74 = 505 bytes. Its description has 79 bytes. A lock with only this version has 584 bytes.
+Every version counts in full, also if its files have the same bytes as others. Names, metadata, marks, and the description of the lock do not count. After a change by hand, p2p-m counts all entries again before the next change (`Installation.recounted`).
+
+**Bytes of a lock and of an app.** `Lock.space` adds the description of each version to the sum of `Version.space`. `App.lock_space` is only the sum of `Lock.space`, so each description counts one (1) time. Reason: without this, many tiny versions with long descriptions fill the database.
+
+Example: a version has the policy file, the contract, and the two (2) entries of `storage-format.md`, sections 5.1 to 5.3. The entry `[["acme","42"],["billing-admin"]]` has 6 + 6 + 17 + 5 = 34 bytes, and `[["acme","43"],["viewer"]]` has 6 + 6 + 10 + 5 = 27. The version has 217 + 214 + 61 = 492 bytes. If its description has 79 bytes, a lock with only this version has 571 bytes.
 
 **Transitions in p2p-m**
 
@@ -289,12 +318,12 @@ One (1) Starlark file. Its name is the SHA-256 of its bytes. Equal files exist o
 
 | State | Event | New state |
 |---|---|---|
-| not stored | a publication or a shared policy uses it | stored one (1) time in each part that names it |
-| stored | one more version or shared policy uses the same bytes | stored. Nothing is written in a part that already names the file. Example: the first use of a shared policy in a lock writes the file into the bundle |
-| stored | nothing names it any more | waits. The command `clean_storage` deletes it after 10 minutes, and within one (1) hour (FR-037) |
-| waits | something names it again | stored. p2p-m uploads it like a new file (storage 8.3) |
+| not stored | a publication or a shared policy uses it | stored one (1) time in the database. The next bundle release after a publication brings it into the storage |
+| stored | one more version or shared policy uses the same bytes | stored. Example: the first use of a shared policy in a lock brings the file into the bundle |
+| stored | nothing names it any more | gone from the database with the same change. The command `clean_storage` deletes it from the storage within one (1) hour (FR-037) |
+| gone from the database, and perhaps still in the storage | something names it again | stored. p2p-m uploads it like a new file (storage 8.3) |
 
-The own part names a file for versions and for shared policies. The bundle names it only for versions. A file of a shared policy that no lock uses is thus never in the bundle.
+The bundle names a file only for versions. A file of a shared policy that no lock uses is thus never in the bundle.
 
 ## 9. Contract (`Contract`) and shape (`Shape`)
 
@@ -355,22 +384,25 @@ Example of a contract: `{"limits":{"description":"How much a user can spend.","k
 
 ## 10. Data set (`DataSet`)
 
-A data set belongs to one (1) version. The name is that of the contract. The bundle holds only `DataSet.parts`.
+A data set belongs to one (1) version. The name is that of the contract. The bundle holds only `DataSet.parts`. The numbers of p2p-m are in section 7.2 of `storage-format.md`.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `DataSet.filled` | true or false | `true` also with zero (0) entries. In the bundle, a data set that is not filled is missing. In the API, `missing_data` of a version names the data sets that are not filled | storage 4 and 6.4 (FR-034) |
-| `DataSet.all_changed` | number | Count of the last save that changed every key | storage 6.4 and 7.2 (FR-040) |
-| `DataSet.changed` | number | Count of the last save that changed anything here. Never lower than `DataSet.all_changed` | storage 6.4 and 7.2 (FR-040) |
-| `DataSet.forgotten` | number | Highest count of a mark that p2p-m dropped, or 0 | storage 6.4 and 7.2 (FR-040) |
-| `DataSet.parts` | list of parts | In the order of the keys. The cut depends only on the keys | storage 5.4 and 6.5 (FR-004) |
+| `DataSet.filled` | true or false | `true` also with zero (0) entries. In the bundle, a data set that is not filled is missing. In the API, `missing_data` of a version names the data sets that are not filled | storage 4, tables (FR-034) |
+| `DataSet.all_changed` | number | Database only. Number of the last change of every key in this version | storage 7.2 (FR-040) |
+| `DataSet.changed` | number | Database only. Number of the last change of anything in this data set of this version. Never lower than `DataSet.all_changed` | storage 7.2 (FR-040) |
+| `DataSet.revision` | number | Database only. Number of the last change of a data set with this name in any version of the lock | storage 7.2 (FR-040) |
+| `DataSet.forgotten` | number | Database only. Highest number of a mark that p2p-m deleted, or 0 | storage 7.2 (FR-040) |
+| `DataSet.entry_count` | number | Database only. The number of entries | tables |
+| `DataSet.entry_bytes` | number of bytes | Database only. The sum of the bytes of all entries (section 7) | FR-030. How to count: **here** |
+| `DataSet.parts` | list of parts | Bundle only. In the order of the keys. The cut depends only on the keys | storage 5.4 and 6 (FR-004) |
 
 **Transitions of "filled"**
 
 | State | Event | New state |
 |---|---|---|
 | does not exist | publication without `copy_data` | not filled |
-| does not exist | publication with `copy_data`. The newest version has a filled data set with the same name and an equal contract | filled, with the same parts |
+| does not exist | publication with `copy_data`. The newest version has a filled data set with the same name and an equal contract | filled, with the same entries |
 | does not exist | publication with `copy_data`, and the newest version has no such data set, or it is not filled | not filled, without entries |
 | not filled | `put` or `remove` | not filled. The entries stay for later |
 | not filled | `replace_all`, also with zero (0) entries | filled |
@@ -389,18 +421,26 @@ No event leads from "filled" back to "not filled".
 | A key two (2) times in one request | `check_failed`, also if it is in `put` and in `remove` | FR-036 |
 | `remove` with `replace_all` | `bad_request` | M `DataChange` |
 | Needs `confirm` | `replace_all`, and in one (1) covered version: the new number of entries is 0, or two (2) times the new number is less than the old number | FR-043 |
-| All or nothing | One (1) save for all covered versions | FR-039 |
+| All or nothing | One (1) change for all covered versions | FR-039 |
 | Code of a success | The first row that fits: 1. `remove` names at least one (1) key that no covered version had: `000i-200-0b`. 2. At least one (1) covered version is still not filled: `000i-200-0c`. 3. Everything else: `000i-200-01`. If 1 and 2 both fit, `message` has both sentences, first the one about the key. Reason: a wrong order of the texts in a key leaves a person in | The codes: M `change_data` (FR-039). The order: **here** |
 | A missing `put` or `remove` | Counts as an empty list | **here** |
-| Neither an entry, nor a key, nor `replace_all` | All checks run, also the one of the revision. Then nothing changes, and there is no save and no record. The code follows the row "Code of a success" | **here** |
+| Neither an entry, nor a key, nor `replace_all` | All checks run, also the one of the revision. Then nothing changes, and there is no number and no record. The code follows the row "Code of a success" | **here** |
 
 ## 11. Entry (`Entry`)
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `Entry.key` | list of texts | Exactly as many texts as `Contract.key` has names. No text is empty. One (1) time in the data set. Order: text by text, by UTF-8 bytes | M `Key`, storage 5.3 (FR-004, FR-036, FR-038) |
+| `Entry.key` | list of texts | Exactly as many texts as `Contract.key` has names. No text is empty. One (1) time in the data set. Order: text by text, by UTF-8 bytes. In p2p-m, all texts together have a maximum of 2,600 bytes, and each text counts eight (8) more. A key of one (1) text thus has a maximum of 2,592 bytes. No text has the character U+0000. A node has neither of these two (2) limits | M `Key`, storage 5.3, tables (FR-004, FR-036, FR-038) |
 | `Entry.value` | JSON value | Fits the shape. No part is null. No unknown field, no missing field except an optional one. A whole number has a maximum of 308 digits, and any other number fits into 64 bits. `1` and `1.0` stay different | M `Entry`, policy 6, storage 2.1 (FR-036) |
-| `Entry.count` | number, optional | Own part only. Count of the last single change. It is there only if that came after the last `replace_all`. It is lower than `DataSet.all_changed` only in entries that came with `copy_data`, and then has no effect. A reader accepts both | storage 6.5 (FR-040) |
+| `Entry.changed` | number | Database only. Number of the last single change. It has no effect if it is not higher than `DataSet.all_changed`. After `replace_all` and `copy_data`, it never is | storage 7.2 (FR-040) |
+
+**Mark of a removed key (`RemovedEntry`).** p2p-m keeps it so that an old upload cannot bring the entry back. Database only.
+
+| Field | Type | Rule | Source |
+|---|---|---|---|
+| `RemovedEntry.key` | list of texts | As `Entry.key`. A key never has an entry and a mark | storage 7.2 (FR-040) |
+| `RemovedEntry.changed` | number | Number of the change that removed the key | storage 7.2 (FR-040) |
+| `RemovedEntry.removed_at` | time | When p2p-m removed the key. A mark stays for thirty (30) days, but a data set of a version keeps a maximum of 100,000 | storage 7.2 (FR-040) |
 
 **Mistakes in an entry**, for `change_data` and for a load:
 
@@ -415,6 +455,7 @@ No event leads from "filled" back to "not filled".
 | `The field value is missing.` | an entry without `value` |
 | `The number of texts in the key is <n>, but the contract asks for <m>.` | also for `"key":[]` |
 | `Text <n> of the key is empty.` | `<n>` counts from 1. Only if the number of texts is right |
+| `The key has more than 2,600 bytes. Each of its texts counts eight (8) more.` | only in `change_data`, and only if the two (2) rows above do not fit |
 | `The value is <A>, but the contract asks for <B>.` | wrong type. `<A>` and `<B>` are `a text`, `a number`, `true or false`, `a list`, or `an object` |
 | `The value is null.` | |
 | `The value has no field <X>.` | the field is missing and not optional |
@@ -454,20 +495,21 @@ No event leads from "filled" back to "not filled".
 | `Version <number> has no entries after this change.` | the new number is 0 |
 | `Version <number> has less than half of its entries after this change.` | everything else that needs `confirm` (section 10) |
 
-The number of entries in a data set and the size of one entry have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth (section 16). With `all_versions` and without `replace_all`, each entry and key counts one (1) time for each version that the request covers. Reason: p2p-m repeats the work for each version, and all other changes wait for it. With `replace_all`, each entry counts only one (1) time. Reason: a daily update of all entries must not stop working because the lock got one more version. For this case, p2p-m checks the space (FR-030) before it compares the entries, and versions with the same data share one (1) comparison.
+The number of entries in a data set and the size of one value have no limit of their own. The space of the owners limits them (FR-030). Only one (1) request of `change_data` has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth (section 16). Without `replace_all`, the maximum is 100,000 entries and keys, and each one counts one (1) time for each version that the request covers. Reason: all other changes wait while p2p-m stores them, and 100,000 take one to two seconds. With `replace_all`, the maximum stays 1,000,000, and each entry counts only one (1) time. Reason: p2p-m stores them before it takes a number, so nobody waits for it, and a daily update of all entries must not stop working because the lock got one more version. For this case, p2p-m checks the space (FR-030) before it stores the entries.
 
-Example of an entry in the own part: `[["acme","42"],["billing-admin"],4711]`. In the bundle: `[["acme","42"],["billing-admin"]]`.
+Example of an entry in the database: key `{acme,42}`, value `["billing-admin"]`, changed `4711`. In the bundle: `[["acme","42"],["billing-admin"]]`.
 
 **Transitions of one key**
 
-| State | Event in save N | New state |
+| State | Event in change N | New state |
 |---|---|---|
-| no entry | `put` | entry with count N. A mark of this key goes |
-| entry | `put`, also with the same value | entry with count N |
-| entry or no entry | `remove` | no entry, and a mark with count N |
-| any | `replace_all` | an entry without a count if the key is in `put`, else no entry. All marks go |
-| mark, 30 days old or more | a save writes its part again for another reason | no mark. `DataSet.forgotten` rises to its count |
-| mark of any age | its part would hold more than 4,096 marks or 256 KiB of marks, and this mark is among the ones with the lowest counts (storage 7.2) | no mark. `DataSet.forgotten` rises to its count |
+| no entry | `put` | entry with the number N. A mark of this key goes |
+| entry | `put`, also with the same value | entry with the number N |
+| entry or no entry | `remove` | no entry, and a mark with the number N |
+| any | `replace_all` | an entry if the key is in `put`, else no entry. All marks go |
+| mark, more than 30 days old | `clean_storage` | no mark. `DataSet.forgotten` rises to its number |
+| mark of any age | `clean_storage`, the data set has more than 100,000 marks, and this mark is among the ones with the lowest numbers (storage 7.2) | no mark. `DataSet.forgotten` rises to its number |
+| entry or no entry | a change by hand | what the person wrote, and no mark. `Installation.changed_by_hand` rises, so every revision from before is outdated |
 
 ## 12. Revision (`Revision`)
 
@@ -477,8 +519,8 @@ It stands for the state of one (1) data set name in all versions of a lock. p2p-
 |---|---|---|---|
 | `Revision.text` | text | `rev_` and 52 characters of base 32, small letters. The API pattern is `^rev_[a-z0-9]+$`. It has no meaning for a reader | M `Revision`, storage 7.3 (FR-040) |
 | `Revision.series` | 8 bytes | The series of now | storage 7.3 (FR-056) |
-| `Revision.count` | 8 bytes | The value in `Lock.data_sets` for this name | storage 7.3 (FR-040) |
-| `Revision.check` | 16 bytes | HMAC-SHA256 with `Root.revision_key` over lock, data set, series, and count, the first 16 bytes | storage 7.3 (FR-040) |
+| `Revision.count` | 8 bytes | The higher one of `DataSet.revision` and `Installation.changed_by_hand` | storage 7.3 (FR-040) |
+| `Revision.check` | 16 bytes | HMAC-SHA256 with `Installation.revision_key` over lock, data set, series, and count, the first 16 bytes | storage 7.3 (FR-040) |
 
 Example: `rev_aaaaaadjjd5iaaaaaaaaaaasm46dfecn56ughfj3zvrschh3us6q`
 
@@ -488,40 +530,41 @@ Example: `rev_aaaaaadjjd5iaaaaaaaaaaasm46dfecn56ughfj3zvrschh3us6q`
 |---|---|---|
 | does not exist | `read_data` | given |
 | given | nobody changed a key that the change touches, in any covered version | the change is accepted |
-| given | one (1) of the six (6) statements in storage 7.3 is true | outdated. The change gets `000i-409-06` |
-| given | `take-over` or `put-back` | outdated for ever, because the series is another one |
+| given | one (1) of the seven (7) statements in storage 7.3 is true | outdated. The change gets `000i-409-06` |
+| given | a new series | outdated for ever, because the series is another one |
+| given | a change by hand of a version, a data set, or an entry, anywhere in the installation | outdated for ever |
 
 A revision that is outdated for one change can still work for a change of other keys. The answer to a change never shows a new revision.
 
 ## 13. Association with request (`Association`)
 
-What one (1) app can do with one (1) lock. It is stored in the lock. The bundle holds only the IDs of the apps with `use` or more.
+What one (1) app can do with one (1) lock. The access and a request that waits are in two (2) tables, so that a request never counts as access. The bundle holds only the IDs of the apps with `use` or more.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `Association.app` | ID | An app that exists. One (1) association for each pair of app and lock | storage 6.3 (FR-033) |
-| `Association.access` | text | `none`, `use`, `read`, `read_write`, or `owner`, in this order. Each includes the ones before it. A request cannot name `none` | M `Access`, M `Association` (FR-033) |
+| `Association.app` | ID | An app that exists. One (1) association for each pair of app and lock | tables (FR-033) |
+| `Association.access` | text | `none`, `use`, `read`, `read_write`, or `owner`, in this order. Each includes the ones before it. An app with `none` has no row in `associations`. A request cannot name `none` | M `Access`, M `Association` (FR-033) |
 | `Association.asks_for` | text, optional | `use`, `read`, `read_write`, or `owner`. Always higher than `Association.access`. It is there only while a request waits | M `Association`, credentials 10 (FR-033) |
 | `Association.asked_at` | time, optional | Exactly when `Association.asks_for` is there. It stays if the app repeats the same request | M `Association`, records 3.2 (FR-033) |
 | `Association.reason` | text, optional | 1 to 1,000 characters. Only while a request waits. An empty text in a request counts as missing. p2p-m ignores the field if an owner or the master key sends it for another app, or if the request asks for no more than the app has | M `AccessChange`. Empty and ignored: **here** |
-| `Association.counter` | number | Memory. Starts at 0. Goes up by 1 each time that someone lowers or ends the access. It stays when the association ends. A change needs the value from before p2p-m read the body | credentials 9 (FR-045) |
+| `Association.since` | number | Number of the change that gave the access, or that last lowered it. A higher access keeps it. A change that needs this access is refused if this number is higher than the number of the newest change from before p2p-m read the body | credentials 9 (FR-045) |
 
-**Transitions.** P is the access before, L is the access in the request, and W is the access that a waiting request asks for. `credentials.md`, section 10, has the answers and the order of the checks.
+**Transitions.** P is the access before, L is the access in the request, W is the access that a waiting request asks for, and N is the number of the change. `credentials.md`, section 10, has the answers and the order of the checks.
 
-| Before | Who does what | Access after it | Request after it | Counter |
+| Before | Who does what | Access after it | Request after it | `since` |
 |---|---|---|---|---|
-| none | an app creates the lock | `owner` | none | stays |
+| none | an app creates the lock | `owner` | none | N |
 | any P | the app asks for L, L is higher than P | P | L waits, and replaces W | stays |
 | any P, W waits | the app asks for W with the same reason | P | W waits. Nothing changes | stays |
 | any P | the app asks for L, L is P or lower | P | stays as it is | stays |
-| any P | an owner sets L for another app, L is lower than P | L | ends | plus 1 |
+| any P | an owner sets L for another app, L is lower than P | L | ends | N |
 | any P | an owner sets L for another app, L equals P | P | ends. This refuses a request | stays |
-| any P, W is L or higher | an owner sets L for another app, L is higher than P | L | ends | stays |
+| any P, W is L or higher | an owner sets L for another app, L is higher than P | L | ends | stays, or N if P was `none` |
 | any P, no such W | the same | no change. `000c-403-05` | stays | stays |
-| any P | the master key sets L | L | ends | plus 1 if L is lower than P |
-| `use`, `read`, `read_write`, or only W | the app ends its own access | none | ends | plus 1 if P was not `none` |
+| any P | the master key sets L | L | ends | N if L is lower than P, or if P was `none`. Otherwise it stays |
+| `use`, `read`, `read_write`, or only W | the app ends its own access | none | ends | gone |
 | `owner` | the app ends or lowers its own access | no change | stays | stays |
-| any P or W | another owner or the master key ends the access | none | ends | plus 1 if P was not `none` |
+| any P or W | another owner or the master key ends the access | none | ends | gone |
 | any | someone deletes the app or the lock | gone | gone | |
 
 - An app that asks for access to a lock that does not exist gets 404, case `000c-404-06` (FR-032). It learns that the lock is missing.
@@ -529,17 +572,17 @@ What one (1) app can do with one (1) lock. It is stored in the lock. The bundle 
 
 ## 14. Shared policy (`SharedPolicy`)
 
-It is only in the own part. A node never sees it. It has no versions: a better policy is a new shared policy with its own ID (FR-060).
+It is only in the database. A node never sees it. It has no versions: a better policy is a new shared policy with its own ID (FR-060).
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `SharedPolicy.shared_policy` | ID | `^policy_[a-z0-9]+$`. Made as `App.app`, with the prefix `policy_`. Never comes back | M `SharedPolicyId`. Length: **here** (FR-028) |
 | `SharedPolicy.name` | text | 1 to 200 characters. Never changes | M `SharedPolicyForm` (FR-060) |
 | `SharedPolicy.description` | text | 1 to 4,000 characters. Never changes | M `SharedPolicyForm` (FR-060) |
-| `SharedPolicy.app` | ID, optional | The app that shares it. Missing if the master key shares it | M `SharedPolicySummary`, storage 6.7 (FR-060) |
-| `SharedPolicy.shared_at` | time | When the save applied it | M `SharedPolicySummary`, storage 6.7 |
-| `SharedPolicy.file` | reference | As `Version.file` | storage 6.7 (FR-063) |
-| `SharedPolicy.contract` | reference | As `Version.contract` | storage 6.7 (FR-038) |
+| `SharedPolicy.app` | ID, optional | The app that shares it. Missing if the master key shares it | M `SharedPolicySummary`, tables (FR-060) |
+| `SharedPolicy.shared_at` | time | When someone shared it | M `SharedPolicySummary`, tables |
+| `SharedPolicy.file` | reference | As `Version.file` | tables (FR-063) |
+| `SharedPolicy.contract` | reference | As `Version.contract` | tables (FR-038) |
 | `SharedPolicy.space` | number of bytes | Computed. Size of the file plus size of the contract. It counts for the app that shares, never for a lock | FR-030. How to count: **here** |
 
 **Transitions**
@@ -571,9 +614,9 @@ Everything that a node needs to decide. It exists in two (2) forms: files in the
 |---|---|---|---|
 | `Bundle.number` | text | `^[0-9]+-[0-9]+$`, series and count without leading zeros. Compare the series first, then the count, as numbers. Without a bundle: `0-0` | D `BundleNumber`, D `Health`, storage 7.1 (FR-050) |
 | `Bundle.apps` | list | `app` and `pass_digest`. In a document, a repeated ID or digest is `check_failed` | D `Bundle` (FR-014) |
-| `Bundle.locks` | list | The fields of section 5 without the ones for the own part. In a document, a repeated ID, version, or key is `check_failed` | D `Bundle` (FR-014) |
+| `Bundle.locks` | list | The fields of section 5 without the ones that are only in the database. In a document, a repeated ID, version, or key is `check_failed` | D `Bundle` (FR-014) |
 | `Bundle.associations` | list of IDs | For each lock: every app with `use` or more, also owners. An ID that is not in `apps` is no mistake. A repeated ID is one | D `Bundle`, storage 4, 9.2, and 10 |
-| `Bundle.size` | number of bytes | Computed. The root of the bundle and every file that it names, each file one (1) time. The limit is `ManageSettings.limits_bundle_size` | records 7.3 (FR-030) |
+| `Bundle.size` | number of bytes | Computed. The root of the bundle and every file that it names, each file one (1) time. The limit is `ManageSettings.limits_bundle_size`. For changes that no bundle release has brought yet, p2p-m adds an estimate (`Installation.bundle_bytes`) | records 7.3 (FR-030) |
 
 A bundle holds nothing that works as a credential (FR-019).
 
@@ -617,7 +660,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 
 - In a document, `<name>` is the last field in the path that the schema names outside of a contract and the data, such as `pass_digest` or `associations`. For a mistake inside of a contract it is `contract`, and inside of the entries it is `data`.
 
-**When a limit refuses a change (FR-030).** p2p-m checks each limit against the state after the change. The check when the save applies the change decides. `change_data` with `replace_all` also checks the limit on the space before it uploads anything, so that p2p-m does not store entries that it refuses.
+**When a limit refuses a change (FR-030).** p2p-m checks each limit against the state after the change. The check when the change has its number decides. `change_data` with `replace_all` also checks the limit on the space before it stores anything, so that p2p-m does not store entries that it refuses.
 
 | Operation | Limits that count | Case |
 |---|---|---|
@@ -662,13 +705,13 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | A deletion with a query or a body | `This operation deletes the whole app, so it accepts no key.` The end is `no key` if the query has `key`, otherwise `no query`, and `no body` if only a body is there |
 | An unknown parameter | `The query has a parameter that p2p-m does not know.` |
 | A parameter that is there two (2) times | `The query has the parameter after two (2) times.` |
-| `after`, `lock`, `app`, or `copied_from` | `The value of after is not valid.` |
+| `after`, `lock`, `app`, or `copied_from`, or `search` with the character U+0000 | `The value of after is not valid.` |
 | `pending`, `confirm`, or the part `copy_data` | `The value of pending must be true or false.` |
 | `key` of a change in `metadata` | `The parameter key is missing.`, `The parameter key has a wrong form.` |
 | The body is too long | `The body is larger than 1 MiB.`, with the limit of the operation |
 | The body ends too early, or did not arrive in time | `The body is not complete.` |
 | More than 1,000,000 entries and keys together in the body of `change_data`. p2p-m counts them before it decodes the body | `The body has more than 1,000,000 entries and keys.` |
-| `all_versions` without `replace_all`, and the entries and keys of the body times the number of versions that the request covers are more than 1,000,000. p2p-m sees this after the rights, because it needs the lock for it | `The change has more than 1,000,000 entries and keys for all versions together. Send fewer of them, or change one (1) version at a time.` |
+| No `replace_all`, and the entries and keys of the body times the number of versions that the request covers are more than 100,000. p2p-m sees this after the rights, because it needs the lock for it | `The change has more than 100,000 entries and keys for all versions together. Send fewer of them, change one (1) version at a time, or send all entries with replace_all.` |
 | More than 10,000,000 names and values in the body of `change_data`. A value is every object, list, text, number, true, false, and null, also inside of others. p2p-m counts them together with the entries, and names the entries first if both are too many | `The body has more than 10,000,000 names and values.` |
 | More than 10,000 names and values in the body of `create_app` or `create_lock`. p2p-m counts them before it decodes the body | `The body has more than 10,000 names and values.` |
 | The body as JSON | `The body is not valid JSON.`, `The body has a field that p2p-m does not know.`, `The body has a field two (2) times.`, `The body has a wrong form.` |
@@ -677,6 +720,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | `built_in` | `p2p-m does not know this built-in policy.` |
 | The form of a contract (section 9) | `The contract is not valid JSON.`, `The contract has a field that p2p-m does not know.`, `The contract has a field two (2) times.`, `The contract has a wrong form.` |
 | A field of the body | `The <name> is missing.`, `The <name> has a wrong form.` An empty `name`, `description`, or `revision` counts as missing |
+| The character U+0000 in a name, a description, a reason, the metadata, or a key of an entry | `The <name> has a wrong form.`, with the field of the body, such as `The description has a wrong form.`, `The metadata has a wrong form.`, or `The put has a wrong form.` For the parameter `key` it is `The parameter key has a wrong form.` A value of an entry can have this character |
 | A text that is too long | `The name has more than 200 characters.` The same with `description` and 4,000, and `reason` and 1,000 |
 | `remove` together with `replace_all` | `The body has remove, but replace_all does not accept it.` |
 | An empty key in `metadata` | `A key in metadata is empty.` |
@@ -697,8 +741,9 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | Event | Series | Count |
 |---|---|---|
 | `init` | the time now in seconds since 1970 | 1 |
-| each save | stays | plus 1 |
-| `take-over`, `put-back` | the higher one of the time now and every known series plus 1 | the kept count plus 1 |
+| each change, also a new signing key | stays | plus 1 |
+| changes by hand | stays | plus 1 for each transaction |
+| a new series | the higher one of the time now and the series before it plus 1 | plus 1 |
 | the first load after the start of a standalone node | the higher one of the time now and the saved series plus 1 | plus 1, or 1 without a saved bundle |
 | each further load | stays | plus 1 |
 
@@ -706,32 +751,30 @@ The count never starts again (storage 7.1 and 10).
 
 ## 17. Root (`Root`)
 
-The only file with a fixed name. Each part of the storage has one. All fields except the envelope are in the signed payload.
+The only file with a fixed name. All fields except the envelope are in the signed payload.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `Root.payload_type` | text | `application/vnd.p2p.bundle.v1+json` for the bundle, `application/vnd.p2p.state.v1+json` for the own part. Each place accepts exactly one. In the file: `payloadType` | storage 3.1 |
-| `Root.signature` | 64 bytes | Exactly one (1). Ed25519 over the DSSE form of the payload. One (1) of the check keys must accept it before anyone uses the payload. One (1) exception: `take-over` and `put-back` also read the installation of a root with a wrong signature, only to refuse it | storage 3.1, commands 3.6 (FR-057) |
+| `Root.payload_type` | text | `application/vnd.p2p.bundle.v1+json`. In the file: `payloadType` | storage 3.1 |
+| `Root.signature` | 64 bytes | Exactly one (1). Ed25519 over the DSSE form of the payload. One (1) of the check keys must accept it before anyone uses the payload | storage 3.1 (FR-057) |
 | `Root.format` | number | `1` now. Another form needs a new number | storage 11 (FR-053) |
 | `Root.installation` | ID | See `Installation.installation` | storage 3.2 (FR-047, FR-050) |
 | `Root.series` | number, 1 or more | See section 16 | storage 7.1 (FR-050) |
 | `Root.count` | number, 1 or more | See section 16 | storage 7.1 (FR-050) |
-| `Root.saved_at` | time | The same in both roots of a save | storage 3.3 |
+| `Root.saved_at` | time | When p2p-m built this root | storage 3.2 |
 | `Root.shards` | list of references | Exactly 256. Shard 0 first | storage 3.2 |
-| `Root.bundle` | reference | Own part only. The complete root file of the bundle of the same save | storage 3.3 (FR-049) |
-| `Root.master_key_digest` | digest | Own part only | credentials 3 (FR-047) |
-| `Root.revision_key` | 32 bytes in base64 | Own part only. Random, made by `init`. Never changes | storage 3.3 and 7.3 |
 | `Root.size` | number of bytes | A maximum of 1,048,576 bytes for the complete file | storage 2.3 |
 
-A standalone node has a third kind of root, without a signature and without `Root.installation` (storage 10).
+A standalone node has another kind of root, without a signature and without `Root.installation` (storage 10).
 
 **Transitions of a root in the storage**
 
 | State | Event | New state |
 |---|---|---|
-| missing | PUT with `If-None-Match: *` | the root of `init` |
-| root N | PUT with `If-Match` and the ETag of root N | root N + 1 |
-| root N | PUT with another ETag | root N. The writer reads the root and follows storage 8.4 |
+| missing | the first bundle release of a series | root N |
+| root N | a bundle release with something new | a root with a higher number |
+| root N | a late PUT of an older root | the older root, until p2p-m looks again after about five (5) seconds (storage 8.4) |
+| root N | someone deletes it | a root in a new series (storage 8.5) |
 
 **What a node does with a root that it reads** (storage 9.1)
 
@@ -747,9 +790,8 @@ A standalone node has a third kind of root, without a signature and without `Roo
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `Shard.number` | number, 0 to 255 | Computed. The first byte of the SHA-256 of the complete ID. Not stored in the shard. Example: `lock_b7x4t1n8` is in shard 108 | storage 4 |
-| `Shard.apps` | list of apps | Sorted by ID. Both parts | storage 4 and 6.1 |
-| `Shard.locks` | list of locks | Sorted by ID. Both parts | storage 4 and 6.2 |
-| `Shard.shared_policies` | list of shared policies | Sorted by ID. Own part only. The field is missing in the bundle | storage 6 and 6.7 |
+| `Shard.apps` | list of apps | Sorted by ID | storage 4 |
+| `Shard.locks` | list of locks | Sorted by ID | storage 4 |
 
 **Transitions:** none. A change makes a new file with a new name.
 
@@ -759,64 +801,71 @@ A file with entries of one (1) data set, and the item in a shard that names it.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `Part.first` | list of texts | Key of the first entry. Missing if the part has no entry | storage 4 and 6.5 |
-| `Part.entries` | number in the shard, list in the file | 1 or more. p2p-m writes a maximum of 4,096, and a reader accepts more. The number in the shard is the length of the list. 0 only for a part with marks and without entries | storage 4, 5.3, and 6.5 |
+| `Part.first` | list of texts | Key of the first entry | storage 4 |
+| `Part.entries` | number in the shard, list in the file | 1 or more. p2p-m writes a maximum of 4,096, and a reader accepts more. The number in the shard is the length of the list | storage 4 and 5.3 |
 | `Part.sha256` | digest | Name of the file | storage 4 |
 | `Part.size` | number of bytes | Size of the file | storage 4 |
-| `Part.bundle` | reference, optional | Own part only. The part of the bundle with the same entries. Missing if the data set is not filled, or if the part has no entry | storage 6.5 |
-| `Part.removed` | list of marks, optional | Own part only, in the file. A mark is `[key, count, seconds since 1970]`. Sorted by key. No key is in both lists. A change of other keys can move a mark into another part. A maximum of 4,096 marks and 256 KiB. A mark stays at least 30 days, unless the part goes over this maximum | storage 6.5 and 7.2 (FR-040) |
 
 **Where a part begins:** at the first entry, at a key whose SHA-256 begins with ten (10) zero bits, or after 4,096 entries (storage 5.4). A reader checks the order and the counts, never the cut.
 
-**Transitions:** as for a policy file in section 8. The bytes never change.
+**Transitions:** none. The bytes never change. A file that the newest root does not name goes from the storage within one (1) hour.
 
-## 20. Installation (`Installation`)
+## 20. Installation (`Installation`) and bundle release (`BundleRelease`)
 
-One (1) p2p-m with its storage and all nodes that pull from it.
+One (1) database with every p2p-m that uses it, its storage, and all nodes that pull from it. Each of the two (2) tables has exactly one row. Only p2p-m writes them.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `Installation.installation` | ID | `^installation_[a-z0-9]+$`. `init` makes `installation_` and 26 characters. Never changes. A dump leaves it out | storage 3.2 (FR-047) |
-| `Installation.root` | file | On the host of p2p-m: the root of the own part, byte for byte as in the storage | storage 1.2 (FR-056) |
-| `Installation.pending` | file, optional | Fields `own`, `bundle`, and `before`. It is there only from step 5 of a save to the end of step 8, or after an unclear end | storage 8.2 (FR-056) |
+| `Installation.series` | number, 1 or more | The series of now (section 16) | storage 7.1 (FR-050) |
+| `Installation.count` | number, 1 or more | Number of the newest change. Every change locks this row first and takes the next number, so changes happen one after the other | storage 7.1 (FR-050) |
+| `Installation.changed_by_hand` | number | Number of the newest change by hand of a version, a data set, or an entry, or 0 | storage 7.2 (FR-040) |
+| `Installation.counted_in` | transaction, optional | The transaction of the person, if the newest change is one by hand. All its statements thus have one (1) number. A change of p2p-m empties it | tables |
+| `Installation.recounted` | number | p2p-m counts `DataSet.entry_count` and `DataSet.entry_bytes` of all data sets again if this is lower than `Installation.changed_by_hand` | tables (FR-030) |
+| `Installation.bundle_bytes` | number of bytes | `Bundle.size`, for its limit. Each bundle release writes the exact size, and each change adds an estimate | storage 8.2 (FR-030) |
+| `Installation.master_key_digest` | digest | Never in the bundle | credentials 3 (FR-047) |
+| `Installation.revision_key` | 32 bytes | Random, made by `init`. Never changes. It opens nothing | storage 7.3 (FR-040) |
+| `BundleRelease.root` | file, optional | The complete newest root, signed. Missing until the first bundle release of a series built one | storage 3.3 and 8.2 |
+| `BundleRelease.built` | number | `BundleRelease.root` has every change up to this number | storage 8.2 |
+| `BundleRelease.released` | number | The storage has every change up to this number | storage 8.2 (FR-049) |
+| `BundleRelease.done_at` | time | When the storage last had everything, or took a new root. With the problem `root_gone`, it is the time of the first look without a root, and the sixty (60) seconds begin there | storage 8.2 and 8.5, records 7.3 (FR-055) |
+| `BundleRelease.cleaned_at` | time | End of the last complete cleaning | storage 8.7 (FR-037) |
+| `BundleRelease.problem` | text, optional | `no_answer`, `key_refused`, `other_bundle`, `root_gone`, or `wrong_content`. Every p2p-m shows it in its health check | storage 8.2 and 8.5 (FR-055) |
+| `BundleRelease.problem_detail` | text, optional | Only with `wrong_content`: the place, in the form `Lock <ID>, version <n>, data set <X>, key <key>.` The key is masked, and cut after 64 characters. A wrong contract has no key, and perhaps no data set. Never a value | storage 8.2, records 7.3 |
 
 A node keeps the ID next to its saved bundle, and refuses the bundle of another installation (FR-050).
 
-**Transitions of p2p-m.** `storage-format.md`, section 8.5, has the exact comparison.
+**Transitions of p2p-m.** `storage-format.md`, section 8.5, has the exact judgement. The state is in the database, so all p2p-m have the same one.
 
 | State | Event | New state |
 |---|---|---|
 | no installation | `p2p-m init` | works |
-| works | `pending` is written | saving. Other requests get answers from the old state |
-| saving | both roots are saved, and `pending` is deleted | works |
-| saving | the save changed nothing, for example because the storage refused a file or the first root | the same, after the comparison that is due at once (storage 8.4). New requests wait for it. The requests of this save get `not_ready` |
-| saving | any other failure before both roots are saved | unfinished. The requests get `outcome_unknown` |
-| saving | both roots are saved, but p2p-m cannot finish on its own disk | unfinished. The requests get a success |
-| works | p2p-m cannot write to its data folder | not ready. `compare_state` tries again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (records 7.3). `clean_storage` also tries after it cleaned the disk (storage 8.7) |
-| unfinished | nobody else changed the storage, and `compare_state` or the next start finishes the save | works |
-| works | the storage cannot be read | not ready. `compare_state` looks again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (storage 8.5) |
-| not ready | the storage can be read, both sides are the same, and the data folder can be written | works |
-| any | the two sides differ, and no unfinished save explains it | a person decides |
-| a person decides | `take-over` or `put-back` | works, in a new series |
-| a person decides | `compare_state` finds that both sides are the same again | works (row 1 of storage 8.5, records 7.3) |
-| any | the own part in the storage, the copy, or `pending` has a higher `format` than p2p-m knows | newer format. No command helps (storage 11) |
-| newer format | someone updates p2p-m | what the comparison of the new release finds |
+| works | the storage does not answer, or refuses the key | works, degraded. Changes wait in the database, and the next bundle release brings them (`no_answer`, `key_refused`) |
+| works | an entry by hand does not fit its contract, or a contract by hand is none | works, degraded. No node gets a change until someone corrects it (`wrong_content`) |
+| works | the storage has a bundle that this p2p-m did not make | stopped (`other_bundle`) |
+| works | the storage lost its root or a file that the root names | works, in a new series |
+| stopped | the storage has the root of p2p-m again | works |
+| stopped | the storage has no root | stopped, and waits sixty (60) seconds (`root_gone`) |
+| stopped, and waits | the storage still has no root after that | works, in a new series |
+| stopped, and waits | the storage has a root again | stopped, or works if it is the root of p2p-m |
+| any | the database does not answer | not ready. The next request after its return finds the state from before |
+| any | the tables come from a newer release with another hundred (`database.md`, section 6) | not ready, until someone updates p2p-m |
 
-In every state except "works" and "saving", p2p-m refuses every request at its public port with `not_ready`, except `GET /health` (FR-056). The commands behind the local port still run. If nobody calls `compare_state`, a request to the public port makes its comparison after two (2) times `compare_interval` (storage 8.5). `compare_state` leads out of "unfinished" and "not ready", and out of "a person decides" only if both sides are the same again. The nodes continue to decide in all of these states.
+In every state except "works", p2p-m refuses every request at its public port with `not_ready`, except `GET /health`. The nodes continue to decide in all of these states.
 
 ## 21. Master key (`MasterKey`)
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `MasterKey.text` | text | `p2p_mk_` and 43 characters of 32 random bytes. Shown one (1) time, after the save. Never stored. Only its digest is, in `Root.master_key_digest` | credentials 1 to 3 (FR-047) |
+| `MasterKey.text` | text | `p2p_mk_` and 43 characters of 32 random bytes. Shown one (1) time, after the database has its digest. Never stored. Only its digest is, in `Installation.master_key_digest` | credentials 1 to 3 (FR-047) |
 
 It has no ID. A node never holds anything about it.
 
 | State | Event | New state |
 |---|---|---|
 | does not exist | `p2p-m init` | works |
-| works | `p2p-m master-key` | the old one ends with the save, and a new one works |
-| ended | someone takes over a backup from before the replacement | works again. The person runs `p2p-m master-key` at once |
+| works | `p2p-m master-key` | the old one ends at once in every p2p-m, and a new one works |
+| ended | someone restores a backup of the database from before the replacement | works again. The person runs `p2p-m master-key` at once |
 
 ## 22. Admin secret (`AdminSecret`)
 
@@ -863,13 +912,14 @@ One (1) record for each accepted change of p2p-m (FR-048). `records.md`, section
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `ChangeRecord.kind` | text | One (1) of the twenty (20) kinds | records 3.2 |
-| `ChangeRecord.id` | ID | `chg_` and 26 characters. All parts of one change have the same | records 1.1 |
+| `ChangeRecord.id` | ID | `chg_` and 26 characters. All parts of one change have the same. Each record of a change by hand has its own | records 1.1 and 3.2 |
 | `ChangeRecord.part` | number, optional | From 1. Only if the change needs more than one line | records 3.4 |
 | `ChangeRecord.parts` | number, optional | Exactly when `ChangeRecord.part` is there | records 3.4 |
-| `ChangeRecord.time` | time | When the save applied the change. It stays the same after a crash | records 3.1 and 3.5 |
-| `ChangeRecord.credential` | text | `app_secret`, `data_pass`, `publish_pass`, `master_key`, `none`, or `host` | records 3.1 |
+| `ChangeRecord.time` | time | When p2p-m made the change, by the clock of the database | records 3.1 |
+| `ChangeRecord.credential` | text | `app_secret`, `data_pass`, `publish_pass`, `master_key`, `none`, `host`, or `database` | records 3.1 |
 | `ChangeRecord.by_app` | ID, optional | Exactly with the first three (3) of these | records 3.1 |
-| `ChangeRecord.bundle` | text | The number of the save with this change | records 3.1 |
+| `ChangeRecord.database_user` | text, optional | The user of the database. Exactly with `database` | records 3.1 |
+| `ChangeRecord.bundle` | text | The number of the change | records 3.1 |
 | `ChangeRecord.app` | ID, optional | The app that the change is about | records 3.2 |
 | `ChangeRecord.lock` | ID, optional | | records 3.2 |
 | `ChangeRecord.version` | number, optional | | records 3.2 |
@@ -884,7 +934,8 @@ One (1) record for each accepted change of p2p-m (FR-048). `records.md`, section
 | `ChangeRecord.added` | list of keys, optional | Keys that were not there before. Masked. Never a value | records 3.3 |
 | `ChangeRecord.changed` | list of keys, optional | Keys whose value is another one now | records 3.3 |
 | `ChangeRecord.removed` | list of keys, optional | Keys that were there and are gone | records 3.3 |
-| `ChangeRecord.unsure` | true, optional | p2p-m cannot say whether the change ever counted | records 3.5 |
+| `ChangeRecord.table` | text, optional | The table that a person changed. Only with `changed_by_hand` | records 3.2 |
+| `ChangeRecord.operation` | text, optional | `insert`, `update`, `delete`, or `truncate`. Only with `changed_by_hand` | records 3.2 |
 
 A line has a maximum of 256 KiB, except for one (1) key that is longer alone.
 
@@ -892,19 +943,16 @@ A line has a maximum of 256 KiB, except for one (1) key that is longer alone.
 
 | State | Event | New state |
 |---|---|---|
-| does not exist | a save builds a root with the change | `.open` file on the disk of p2p-m |
-| `.open` | the storage took both roots | `.ready` file |
-| `.open` | the storage refused the root of the own part | deleted. The change never happened. If p2p-m cannot take `pending` back, the file stays (storage 8.4) |
-| `.open` | `take-over` or `put-back` | copied into the file of the command, with `unsure` if the kept state is another one. Not copied if `pending` is damaged |
-| `.ready` | `send_log` sent it, and the receiver accepted the complete file | deleted |
+| does not exist | a change is in the database | a row in `change_log`, in the same transaction |
+| a row | `send_log` sent it, and the receiver accepted the batch | deleted |
 
-p2p-m never loses a record while its disk is there. One (1) exception: `take-over` and `put-back` do not keep the lines of a damaged `pending` (records 3.5).
+p2p-m never loses a record while its database is there.
 
 ## 25. Settings (`NodeSettings`, `ManageSettings`, `Place`)
 
 Each service reads one (1) YAML file at its start. A restart is the only transition. `config.md` owns the kinds of values, the texts, and the reasons.
 
-**Place in the storage.** `bundle` of both services and `own_part` of p2p-m have these fields.
+**Place in the storage.** `bundle` of both services has these fields.
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
@@ -947,7 +995,8 @@ Each service reads one (1) YAML file at its start. A restart is the only transit
 | Field | Type | Rule | Source |
 |---|---|---|---|
 | `ManageSettings.bundle` | place | Needed | config 5 (FR-049) |
-| `ManageSettings.own_part` | place | Needed. Not the same endpoint and bucket as `bundle` | config 5 (FR-049) |
+| `ManageSettings.database` | address | Needed. It begins with `postgres://` or `postgresql://`, and has no password. Without `sslmode`, p2p-m checks the certificate and the name of the server | config 5 (FR-020, FR-049) |
+| `ManageSettings.database_password_file` | path, optional | Without it, p2p-m sends no password | config 5 (FR-058) |
 | `ManageSettings.signing_key_file` | path | Needed. Its public key is one of `check_keys` | config 5 and 7 (FR-057) |
 | `ManageSettings.check_keys` | list of keys | Needed. As on a node | config 5 (FR-057) |
 | `ManageSettings.environment` | text | Needed. As on a node | config 5 (FR-059) |
@@ -955,11 +1004,9 @@ Each service reads one (1) YAML file at its start. A restart is the only transit
 | `ManageSettings.certificate_key_file` | path | Needed | config 5 (FR-020) |
 | `ManageSettings.listen` | address | `0.0.0.0:8444` | config 5 |
 | `ManageSettings.local_listen` | address | `127.0.0.1:8082`. Only an address of the loopback interface | config 5 |
-| `ManageSettings.data_folder` | path | `/var/lib/p2p-m` | config 5 (FR-056) |
 | `ManageSettings.change_log` | place for records | `stdout`. As `records` on a node | records 4.1 (FR-048) |
 | `ManageSettings.change_log_token_file` | path, optional | Only with an `https://` address in `change_log` | records 4.1 |
 | `ManageSettings.log_level` | text | As on a node | records 6.1 |
-| `ManageSettings.compare_interval` | duration | `1m`. 5 s to 10 min | config 5 (FR-056) |
 | `ManageSettings.limits_apps` | number | `10000`. 1 to 1,000,000 | config 5 (FR-030) |
 | `ManageSettings.limits_locks_per_app` | number | `100`. 1 to 1,000,000 | config 5 (FR-030) |
 | `ManageSettings.limits_lock_space_per_app` | size | `50MiB`. 1 MiB to 2 GiB | config 5 (FR-030) |
@@ -983,7 +1030,7 @@ What a node holds in memory for one (1) bundle. It is read-only. A question load
 | `Snapshot.tables` | table for each filled data set of each version | Ready before the first question. Gives entries in the order of the keys | **here** (FR-004, FR-012) |
 | `Snapshot.refused` | list of versions | Versions whose check failed. On a node, questions about them get `0001-422-08` | policy 11 (FR-052) |
 
-A version whose data does not fit its contract keeps all its entries in memory, also in p2p-m, because a dump must be complete.
+A version whose data does not fit its contract keeps all its entries in memory, because a dump must be complete.
 
 **Transitions**
 
@@ -993,8 +1040,6 @@ A version whose data does not fit its contract keeps all its entries in memory, 
 | in use | a newer bundle is complete in memory | the new snapshot is in use. Running questions end on the old one |
 | in use | a bundle or a load is refused | the same snapshot |
 | in use | a refused version loads at last | a new snapshot with the same number and one (1) version less in `Snapshot.refused` |
-| p2p-m only: before a save | a version that this save adds does not load | p2p-m leaves out this publication, and saves the other changes (storage 8.1) |
-| p2p-m only: before a save | an older version does not load | the version is in `Snapshot.refused`, and the save goes on |
 | in use | the storage is away, or the disk is full | the same snapshot, without a time limit (FR-051, FR-053) |
 
 Nobody ever changes a snapshot. Memory goes when the last question on it has ended.
@@ -1006,7 +1051,7 @@ No other document has these. All of them are choices of this document and need t
 | Rule | Reason | Section |
 |---|---|---|
 | A new ID has 26 characters after its prefix: ten (10) for the time and sixteen (16) for 80 random bits, as in `records.md`, section 1.1. The IDs of apps, locks, and shared policies all come from `internal/common/ident` | p2p keeps no list of deleted IDs. Only randomness then prevents that an ID comes back (FR-028). The eight (8) characters in the examples are too few | 3, 5, 14 |
-| How the bytes of a version, a lock, and a shared policy are counted. The description of each version counts in its lock | Two (2) agents would count differently. Without the descriptions, many long ones would fill the own part | 7, 14 |
+| How the bytes of a version, a lock, and a shared policy are counted. The description of each version counts in its lock | Two (2) agents would count differently. Without the descriptions, many long ones would fill the database | 7, 14 |
 | The texts in `details` for contracts, entries, keys, `needs_confirm`, and a loaded document, with their order and the maximum of 100 | p2p-m, a node, and `p2p check` must write the same words | 9, 11, 16 |
 | Null anywhere in a contract is `bad_request`, and a description of a data set can be empty | The strict JSON reader refuses null in all requests. The API sets no length | 9 |
 | Which success code `change_data` gives if two (2) fit, what a missing `put` or `remove` means, and what a change without content does | The API does not say it | 10 |
@@ -1021,19 +1066,20 @@ No other document has these. All of them are choices of this document and need t
 | The messages of p2p-m for cases without an example in the API file | The same | 16 |
 | The fields of a snapshot | They are only in memory, so no format document names them | 26 |
 | A repeated name in `key` is allowed | p2p gives the names no meaning | 9 |
-| An empty `reason` counts as missing, and a `reason` that does not belong to a request is ignored | The storage has no empty optional field | 13 |
+| An empty `reason` counts as missing, and a `reason` that does not belong to a request is ignored | The database has no empty reason | 13 |
 
 ## 28. Rules that hold for every stored state
 
-A test checks them after every change of its random sequences. A wrong one is a mistake in p2p. When p2p-m loads a state, it also checks the rules 2, 3, and 5 to 9, as far as the shards show them. A state that breaks one is a damaged file.
+A test checks them after every change of its random sequences. A wrong one is a mistake in p2p. The tables refuse some of them also in a change by hand. `database.md` says which ones, and what happens with the others.
 
-1. Every reference names a file that is there, with this digest and this size.
+1. Every reference in the bundle names a file that is there, with this digest and this size. Every `policy_sha256` names a row in `policy_files`, and every row there has a name that uses it.
 2. `Lock.highest_version` is at least every number in `Lock.versions`, and lower than `Lock.next_version`.
 3. `Lock.current_version` is missing, or names a version in `Lock.versions` whose data sets are all filled.
-4. The names in `Version.data` of the own part, in the contract, and in `PolicyFile.data` are the same.
-5. The names in `Lock.data_sets` are those of all its versions together. Each count is at least every `DataSet.changed` of this name in this lock.
-6. No count in an entry, a mark, or a data set is higher than `Root.count`.
+4. The names of the data sets of a version in the database, in its contract, and in `PolicyFile.data` are the same.
+5. `DataSet.revision` is the same in every version of a lock that has a data set with this name. It is at least every `DataSet.changed` of this name in this lock.
+6. No number in an entry, a mark, a data set, or an association is higher than `Installation.count`. `BundleRelease.released` is not higher than `BundleRelease.built`, and this is not higher than `Installation.count`.
 7. `Association.asks_for` is missing or higher than `Association.access`. An owner thus never has a waiting request.
 8. Every `Association.app` and every `SharedPolicy.app` is an app that is there. `Version.shared_by` can name a deleted app.
 9. No digest of a secret or a pass is there two (2) times.
-10. The bundle is exactly what `storage-format.md`, section 6.6, makes from the own part.
+10. The bundle with the number N is exactly what `storage-format.md`, section 6, makes from the tables at the change N.
+11. `DataSet.entry_count` and `DataSet.entry_bytes` are the sums of the entries, if `Installation.recounted` is not lower than `Installation.changed_by_hand`.

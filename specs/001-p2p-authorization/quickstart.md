@@ -15,9 +15,9 @@ python3 specs/001-p2p-authorization/tools/quickstart.py
 | US1, protect a block | FR-001 to FR-007, FR-014 to FR-019, FR-021 to FR-024 | 4 |
 | US2, teams set up apps and locks | FR-028 to FR-036, FR-060, FR-063 | 5 and 6 |
 | US3, versions | FR-035, FR-037, FR-039, FR-062, FR-064 | 7 |
-| US4, outages | FR-049 to FR-057 | 8 and 11 |
+| US4, outages | FR-049 to FR-057, FR-066 | 8 and 11 |
 | US5, access to data | FR-033, FR-040, FR-041, FR-043, FR-048 | 9 |
-| US6, master key | FR-044 to FR-048, FR-060 | 10 |
+| US6, master key and repairs by hand | FR-044 to FR-048, FR-060, FR-066 | 10 |
 
 - Section 3 prepares everything. Section 4 needs only section 3, one (1) node, and no p2p-m.
 - The sections 6 to 11 need section 5, and run in the order of the page.
@@ -32,11 +32,13 @@ python3 specs/001-p2p-authorization/tools/quickstart.py
 | `curl` | 7.82 or newer | Needs `--json` and `--aws-sigv4` |
 | `jq` | 1.6 or newer | Reads the answers |
 | `openssl` | 3.0 or newer | Makes a certificate authority for this test |
+| Postgres, with `initdb`, `pg_isready`, and `psql` | 15 or newer | The database of p2p-m |
 | `versitygw` | v1.12.0 | The local S3 server. It is a separate program, never a dependency of p2p |
 
-- **Why this S3 server:** p2p needs a storage that refuses a write under a condition (FR-049). versitygw does this with `If-None-Match: *` and with `If-Match`, checks the key of each request, and speaks TLS. gofakes3 accepts every key, so it is only for tests inside Go. MinIO has no more releases, and Garage v2.6.0 does not check the conditions.
+- **Why this S3 server:** p2p needs a storage that can read, write, delete, and list objects (FR-049). versitygw does this, checks the key of each request, and speaks TLS. gofakes3 accepts every key, so it is only for tests inside Go. MinIO has no more releases.
 - **Why TLS:** `bundle.endpoint` accepts only `https://` (FR-020). An S3 server without TLS cannot work.
 - The folder must be on a disk with extended attributes, such as ext4, xfs, or btrfs. versitygw keeps the ETag there.
+- Do not run this page as root. Postgres refuses to start as root, and section 8 needs a user who cannot always write.
 
 ## 3. Prepare once
 
@@ -45,13 +47,15 @@ Run everything in one (1) bash window. `P2P` is the folder that holds the reposi
 ```bash
 export P2P="${P2P:-$HOME/p2p}" Q="${Q:-$HOME/p2p-quickstart}"
 umask 077
-mkdir -p "$Q"/{bin,tls,secret,header,id,log,pid,conf,data,policy,app} "$Q"/s3/{p2p-bundles,p2p-own}
+mkdir -p "$Q"/{bin,tls,secret,header,id,log,pid,conf,data,policy,app} "$Q"/s3/p2p-bundles
 (cd "$P2P/p2p-d" && go build -o "$Q/bin/" ./cmd/p2p ./cmd/p2p-d)
 (cd "$P2P/p2p-m" && go build -o "$Q/bin/" ./cmd/p2p-m)
 GOBIN="$Q/bin" go install github.com/versity/versitygw/cmd/versitygw@v1.12.0
+# Debian and Ubuntu keep the programs of Postgres outside of the path
+command -v initdb > /dev/null || export PATH="$(printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -n 1):$PATH"
 ```
 
-A folder in `s3/` is a bucket. There are two (2), because no node may read the own part of p2p-m (FR-049).
+A folder in `s3/` is a bucket.
 
 ### 3.1 Certificate
 
@@ -72,7 +76,8 @@ Who trusts this authority, and how:
 | Program | How |
 |---|---|
 | `curl` | `--cacert "$Q/tls/ca.crt"` |
-| `p2p-d`, `p2p-m` | `SSL_CERT_FILE="$Q/tls/ca.crt"`. Go reads it, not p2p, and only for this one (1) process. |
+| `p2p-d`, `p2p-m` | `SSL_CERT_FILE="$Q/tls/ca.crt"`. Go reads it, not p2p, and only for this one (1) process. It also counts for the database. |
+| `psql` | `PGSSLROOTCERT="$Q/tls/ca.crt"` |
 | The guard | `Options.Roots` |
 
 ### 3.2 Helpers
@@ -82,7 +87,8 @@ The helpers keep the scenarios short. **Each call names the state code that it e
 ```bash
 cat > "$Q/q.sh" <<'EOF'
 export PATH="$Q/bin:$PATH"
-: "${M:=https://localhost:8444}" "${N0:=https://localhost:8743}" "${S:=https://localhost:7070}"
+STOPPED="The storage has a bundle that this p2p-m did not make. If this p2p-m is a copy, stop it. If its state must count, first stop every other p2p-m, and then delete the object root in the storage. It goes on after one (1) minute."
+: "${M:=https://localhost:8444}" "${M2:=https://localhost:8445}" "${N0:=https://localhost:8743}" "${S:=https://localhost:7070}"
 : "${N1:=https://localhost:8443}" "${N2:=https://localhost:8543}" "${N3:=https://localhost:8643}"
 ACME='{"organization":"acme"}'
 
@@ -127,19 +133,41 @@ schedule() {
     while kill -0 "$pid" 2> /dev/null; do curl --silent --max-time 10 --request POST "$address"; sleep 1; done > /dev/null 2>&1 &
   done
 }
-# node <name>: starts a node and its scheduler. manager: the same for p2p-m
+# node <name>: starts a node and its scheduler. manager [name]: the same for p2p-m
 node() { start "$1" p2p-d --config "$Q/conf/$1.yml"; schedule "$1" "$(local_port "$1")"/v1/{bundle/pull,records/send}; }
-manager() { MANAGER_STARTED=$SECONDS; start manage p2p-m serve --config "$Q/conf/manage.yml"; schedule manage "$(local_port manage)"/v1/{state/compare,storage/clean,log/send}; }
+manager() {
+  local name=${1:-manage}
+  start "$name" p2p-m serve --config "$Q/conf/$name.yml"; schedule "$name" "$(local_port "$name")"/v1/{bundle/release,storage/clean,log/send}
+}
 local_port() { sed -n 's#^local_listen: *#http://#p' "$Q/conf/$1.yml"; }
+# Postgres gets SIGINT, because after SIGTERM it waits until p2p-m goes away
 stop() {
-  local pid; pid=$(cat "$Q/pid/$1"); kill "$pid"
+  local pid signal=TERM; pid=$(cat "$Q/pid/$1"); [ "$1" != database ] || signal=INT
+  kill -s $signal "$pid"
   while kill -0 "$pid" 2> /dev/null; do sleep 0.1; done
   rm "$Q/pid/$1"
 }
+# database: starts Postgres, and waits a maximum of 30 seconds until it answers
+database() {
+  local end=$((SECONDS + 30))
+  start database postgres -D "$Q/data/database" -c listen_addresses=localhost -c port=7432 -c unix_socket_directories= \
+    -c ssl=on -c ssl_cert_file="$Q/tls/service.crt" -c ssl_key_file="$Q/tls/service.key"
+  until pg_isready --quiet --host=localhost --port=7432; do
+    [ $SECONDS -lt $end ] || { echo "WRONG  the database does not answer"; return 1; }
+    sleep 0.2
+  done
+}
+# login <user>: makes a password for this user of the database, and saves it for psql
+login() { openssl rand -hex 20 > "$Q/secret/$1"; printf 'localhost:7432:*:%s:%s\n' "$1" "$(cat "$Q/secret/$1")" >> "$Q/conf/pgpass"; }
+# sql <user> <database>: runs the SQL from stdin
+sql() {
+  PGPASSFILE="$Q/conf/pgpass" PGSSLROOTCERT="$Q/tls/ca.crt" psql --no-psqlrc --no-password --quiet --tuples-only --no-align --set=ON_ERROR_STOP=1 \
+    "postgres://$1@localhost:7432/$2?sslmode=verify-full" || echo "WRONG  the SQL of $1 failed"
+}
 
-# health <wanted status> <address> [text in problems]: waits a maximum of 30 seconds
+# health <wanted status> <address> [text in problems]: waits a maximum of 30 seconds, or of WAIT
 health() {
-  local end=$((SECONDS + 30)) got
+  local end=$((SECONDS + ${WAIT:-30})) got
   while :; do
     got=$(curl --silent --cacert "$Q/tls/ca.crt" "$2/health")
     if jq -e --arg s "$1" --arg p "${3:-}" '.status == $s and ($p == "" or (.problems | index($p) != null))' <<< "$got" > /dev/null 2>&1; then
@@ -149,6 +177,17 @@ health() {
   done
 }
 bundle() { curl --silent --cacert "$Q/tls/ca.crt" "$1/health" | jq -r .bundle; }
+# release: asks for a bundle release. After an ok, the storage has every change from before this call
+release() { call p2pm-000y-200-01 - POST "$M/v1/bundle/release"; }
+# new_series <number of a bundle>: until p2p-m has a higher series than this number, a maximum of 30 seconds
+new_series() {
+  local end=$((SECONDS + 30)) now
+  until now=$(bundle "$M"); [ "${now%-*}" -gt "${1%-*}" ] 2> /dev/null; do
+    [ $SECONDS -lt $end ] || { echo "WRONG  p2p-m has $now, wanted a new series after $1"; return 1; }
+    sleep 0.5
+  done
+  echo "ok     new series $now after $1"
+}
 # wait_node <address>: until the node has the newest bundle of p2p-m, a maximum of 30 seconds
 wait_node() {
   local end=$((SECONDS + 30)) newest; newest=$(bundle "$M")
@@ -443,7 +482,7 @@ verdict "$ASKED" "$(jq -sc '[(map(select(.kind == "decision")) | length), (map(s
 verdict 0 "$(grep -c -e p2p_ap_ -e acme "$Q/log/alone.jsonl")" "records with a pass or with the value of a fact"
 ```
 
-## 5. Start the storage, p2p-m, and a node
+## 5. Start the storage, the database, p2p-m, and a node
 
 Sections 6 to 11 need this.
 
@@ -465,31 +504,29 @@ gateway storage2 7071 --readonly
 
 All programs share one (1) key here. A real node gets a key that can only read the bundle (`config.md`, section 6).
 
-**Test the condition that p2p needs.** `init` tests the same thing. For each expected 412, `curl` also prints a line with `error: 412`.
+**Database.** p2p-m keeps everything here (FR-066). It has a user of its own, who owns the database and has no other right. Postgres speaks TLS with the same certificate.
 
 ```bash
-echo a > "$Q/a.txt"
-put() { s3 --output /dev/null --write-out '%{http_code}\n' --request PUT --data-binary "@$Q/a.txt" "$@" "$S/p2p-bundles/probe/quickstart"; }
-verdict 200 "$(put --header 'If-None-Match: *')" "the first write"
-verdict 412 "$(put --header 'If-None-Match: *')" "a second first write"
-verdict 412 "$(put --header 'If-Match: "0"')" "a write over another state"
-s3 --request DELETE "$S/p2p-bundles/probe/quickstart"
+login postgres; login p2p_m
+initdb --pgdata="$Q/data/database" --username=postgres --pwfile="$Q/secret/postgres" --auth=scram-sha-256 --encoding=UTF8 --locale=C > "$Q/log/initdb.out"
+database
+printf "CREATE ROLE p2p_m LOGIN PASSWORD '%s';\nCREATE DATABASE p2p OWNER p2p_m;\n" "$(cat "$Q/secret/p2p_m")" | sql postgres postgres
 ```
 
-**Config files.** Five (5) values differ from the defaults, only to make this page shorter: `poll_interval`, `start_wait`, `compare_interval`, `limits.locks_per_app`, and `limits.lock_space_per_app`.
+**Config files.** Four (4) values differ from the defaults, only to make this page shorter: `poll_interval`, `start_wait`, `limits.locks_per_app`, and `limits.lock_space_per_app`.
 
 ```bash
 CHECK_KEY=$(p2p signing-key --out "$Q/secret/signing-key")
 place() { printf '%s:\n  endpoint: https://localhost:%s\n  region: us-east-1\n  bucket: %s\n  folder: dev\n  credentials_file: %s\n' "$1" "$2" "$3" "$Q/conf/storage.yml"; }
 common() { printf 'check_keys:\n  - %s\nenvironment: dev\ncertificate_file: %s\ncertificate_key_file: %s\n' "$CHECK_KEY" "$Q/tls/service.crt" "$Q/tls/service.key"; }
 
-{ place bundle 7070 p2p-bundles; place own_part 7070 p2p-own; common; cat <<EOF
+{ place bundle 7070 p2p-bundles; common; cat <<EOF
+database: postgres://p2p_m@localhost:7432/p2p
+database_password_file: $Q/secret/p2p_m
 signing_key_file: $Q/secret/signing-key
 listen: 127.0.0.1:8444
 local_listen: 127.0.0.1:8454
-data_folder: $Q/data/manage
 change_log: $Q/log/changes.jsonl
-compare_interval: 5s
 limits:
   locks_per_app: 5
   lock_space_per_app: 1MiB
@@ -511,15 +548,18 @@ node_config node1 8443 8453 7070; node_config node2 8543 8553 7071; node_config 
 manage() { SSL_CERT_FILE="$Q/tls/ca.crt" p2p-m "$1" --config "$Q/conf/manage.yml" "${@:2}"; }
 ```
 
-**New installation** (FR-047). `init` asks one (1) question, and the script answers it.
+**New installation** (FR-047). `init` makes the tables, asks one (1) question, and the script answers it. The first bundle release of p2p-m then puts the first bundle into the storage.
 
 ```bash
 echo yes | ends 0 manage init --out "$Q/secret/master"
 header master
 manager; node node1
 health healthy "$M"; health healthy "$N1"
+release; is "$(bundle "$M")" .bundle
 verdict "$(bundle "$M")" "$(bundle "$N1")" "the same bundle in p2p-m and in the node"
 ```
+
+**When a change reaches the nodes.** p2p-m answers as soon as its database has the change. The next bundle release brings it into the storage, and the nodes take it from there (FR-056). The scheduler asks for a bundle release every second. `release` asks for one at once, and anyone can do this without a secret.
 
 ## 6. User Story 2: teams set up their own apps and locks
 
@@ -633,7 +673,7 @@ call p2pm-000j-201-01 a2 POST "$M/v1/shared_policies" --form-string "name=Billin
 new_lock a1 "Shared 1"; X1=$LOCK; new_lock a3 "Shared 3"; X3=$LOCK
 publish p2pm-000f-201-01 a1 $X1 "From a2." --form-string shared_policy=$P; is '["roles"]' .missing_data
 publish p2pm-000f-201-01 a3 $X3 "From a2." --form-string shared_policy=$P; is '["roles"]' .missing_data
-fill a1 $X1 1; fill a3 $X3 1
+fill a1 $X1 1; fill a3 $X3 1; release
 verdict 1 "$(stored p2p-bundles "$Q/policy/shared.star")" "file in the bundle"
 revision a1 $X1 1; change p2pm-000i-200-01 a1 $X1 1 '{"remove": [["acme", "42"]]}'
 wait_node "$N1"; ask false a1 "$N1" $X1 1 42 "$ACME"; ask true a3 "$N1" $X3 1 42 "$ACME"
@@ -707,12 +747,14 @@ publish p2pm-000f-403-04 b1.publish $LOCK "No." "${form[@]}"
 
 ```bash
 call p2pm-000g-409-08 b1 DELETE "$V/1"
-current p2pm-000p-200-01 b1 $L3 2; call p2pm-000g-200-01 b1 DELETE "$V/1"
+current p2pm-000p-200-01 b1 $L3 2; call p2pm-000g-200-01 b1 DELETE "$V/1"; DELETED=$SECONDS
+is "Version deleted, with its data. Nodes follow with the next bundle release." .message
+verdict 0 "$(sql postgres p2p <<< "SELECT count(*) FROM policy_files WHERE sha256 = '\\x$(sha256sum < "$Q/policy/bill3.star" | cut -d' ' -f1)'")" "rows with the deleted policy"
 wait_node "$N1"; ask p2pd-0001-404-05 b2 "$N1" $L3 1 44 "$ACME"; is 5 .highest_version
 ask true b1 "$N1" $L3 2 44 "$ACME"
 ```
 
-p2p-m deletes the old file from the storage after ten (10) minutes, and always within one (1) hour (FR-037). Section 11.3 looks at this at the end, so that nobody has to wait here.
+No query finds the policy in the database any more. p2p-m looks every ten (10) minutes for files in the storage that the bundle no longer names, and deletes those that are older than ten (10) minutes. They are always gone within one (1) hour (FR-037). Section 11.3 looks at this at the end, so that nobody has to wait here.
 
 Scenario 8 is in the next section, because it needs a node that is cut off.
 
@@ -767,7 +809,7 @@ gateway storage 7070; manager
 health healthy "$M"; health healthy "$N3"; health healthy "$N1"
 ```
 
-**5. A node that cannot save.** Do not run this as root, because root can always write.
+**5. A node that cannot save.**
 
 ```bash
 chmod -R a-w "$Q/data/node1"
@@ -783,29 +825,23 @@ wait_node "$N1"; health healthy "$N1"
 
 ```bash
 ROOT="$S/p2p-bundles/dev/root"
-s3 --output "$Q/root.good" "$ROOT"
+release; s3 --output "$Q/root.good" "$ROOT"
 jq -cj '.signatures[0].sig |= "AAAA" + .[4:]' "$Q/root.good" > "$Q/root.bad"
 s3 --request PUT --data-binary "@$Q/root.bad" "$ROOT"
 health degraded "$N1" "The node refused a bundle, because its signature is wrong."
 ask true c1 "$N1" $L4 2 44 "$ACME"
-health not_ready "$M" "The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back on the host."
+health not_ready "$M" "$STOPPED"
 call p2pm-0001-503-04 - POST "$M/v1/apps" --json '{"name": "refused"}'
 ```
 
-**Repair it** with `put-back` (FR-056). The first call only shows the numbers, and ends with 4.
+**Repair it** (FR-056). p2p-m goes on by itself when the storage has exactly its last bundle again. Section 11 shows the other way: a person deletes the object `root`.
 
 ```bash
-put_back() {
-  stop manage
-  ends 4 manage put-back
-  echo yes | ends 0 manage put-back --highest-on-nodes "$(bundle "$N1")"
-  manager
-  health healthy "$M"; wait_node "$N1"; health healthy "$N1"
-}
-put_back
+s3 --request PUT --data-binary "@$Q/root.good" "$ROOT"
+health healthy "$M"; health healthy "$N1"
 ```
 
-Scenario 6 needs a bundle with a policy that does not load. p2p-m never publishes one, so no `curl` can make this case. The tests of `pull_bundle` cover it, and so does fault 4 in section 13.
+Scenario 6 needs a bundle with a policy that does not load. p2p-m publishes no such policy, so no `curl` can make this case. The tests of `pull_bundle` cover it, and so does fault 4 in section 13.
 
 ## 9. User Story 5: other apps read or change the data
 
@@ -847,7 +883,7 @@ access p2pm-000c-200-01 d1 $L5 d4 use                               # one (1) ow
 access p2pm-000c-403-05 d1 $L5 d4 read_write                        # a late yes finds no request
 ```
 
-The case "a request started before the owner lowered the access" needs a slow upload. The tests of p2p-m cover it: a change checks the access again directly before it is saved, and p2p-m refuses it also if the owner has given the access back since then (FR-045).
+The case "a request started before the owner lowered the access" needs a slow upload. The tests of p2p-m cover it: a change checks the access again directly before the database saves it, and p2p-m refuses it also if the owner has given the access back since then (FR-045).
 
 **5. A thief with the data pass of d2.**
 
@@ -958,18 +994,66 @@ jq -rc 'select(.credential == "master_key") | [.time, .kind, .lock // .app // .s
 verdict 0 "$(grep -c -e p2p_as_ -e p2p_mk_ -e billing-admin "$Q/log/changes.jsonl")" "changes with a secret or a value"
 ```
 
-## 11. Failures of the storage
+**10 and 11. A person repairs a row with SQL** (FR-066). The administrator of the database gives this person a user of their own (`database.md`, section 4). A change by hand takes a number like every other change, so it goes out with the next bundle release.
+
+```bash
+login anna
+sql postgres p2p <<'EOF'
+CREATE ROLE p2p_repair NOLOGIN;
+GRANT SELECT, INSERT, UPDATE, DELETE ON apps, locks, associations, association_requests,
+    policy_versions, shared_policies, policy_data, policy_data_entries TO p2p_repair;
+GRANT SELECT ON policy_files, bundle_release, change_log TO p2p_repair;
+GRANT SELECT (id, series, count, changed_by_hand) ON installation TO p2p_repair;
+EOF
+printf "CREATE ROLE anna LOGIN PASSWORD '%s' IN ROLE p2p_repair;\nALTER ROLE anna SET idle_in_transaction_session_timeout = '15s';\n" "$(cat "$Q/secret/anna")" | sql postgres p2p
+ROW="policy_data_id = (SELECT id FROM policy_data WHERE lock_id = '$L6' AND version = 4 AND name = 'roles')"
+revision e5 $L6 4; EARLY=$R
+sql anna p2p <<< "DELETE FROM policy_data_entries WHERE $ROW AND key = '{acme,42}'"
+wait_node "$N1"; ask false e2 "$N1" $L6 4 42 "$ACME"; sleep 2
+verdict '["anna","policy_data_entries","delete"]' "$(jq -c 'select(.kind == "changed_by_hand") | [.database_user, .table, .operation]' "$Q/log/changes.jsonl")" "the change by hand in the log of changes"
+R=$EARLY; change p2pm-000i-409-06 e5 $L6 4 '{"remove": [["acme", "43"]]}'
+```
+
+An entry that does not fit its contract holds back the bundle release. p2p-m still accepts changes, but no node gets one until somebody corrects the entry.
+
+```bash
+KEPT=$(bundle "$N1")
+sql anna p2p <<< "UPDATE policy_data_entries SET value = '\"viewer\"' WHERE $ROW AND key = '{acme,43}'"
+health degraded "$M" "p2p-m cannot release a bundle, because data does not fit its contract. The table bundle_release of the database names the place."
+verdict "Lock $L6, version 4, data set roles, key acme 43." "$(sql anna p2p <<< 'SELECT problem_detail FROM bundle_release')" "the place of the mistake"
+new_app e7; call p2pm-000y-503-03 - POST "$M/v1/bundle/release"
+verdict "$KEPT" "$(bundle "$N1")" "the bundle of the node, which stays"
+sql anna p2p <<< "UPDATE policy_data_entries SET value = '[\"viewer\"]' WHERE $ROW AND key = '{acme,43}'"
+health healthy "$M"; release; wait_node "$N1"
+```
+
+## 11. Failures of the storage and the database
 
 ### 11.1 By hand
 
-**The storage does not answer** (FR-049, FR-053). Afterwards both programs are healthy again without help.
+**The storage does not answer** (FR-049, FR-053). p2p-m still accepts changes. Access that someone removed works on the nodes until the storage is back. Afterwards the nodes follow without help.
 
 ```bash
+revision c1 $L4 2; change p2pm-000i-200-01 c1 $L4 2 '{"put": [{"key": ["acme", "60"], "value": ["accountant"]}]}'
+wait_node "$N1"; ask true c1 "$N1" $L4 2 60 "$ACME"
 stop storage
-call p2pm-0001-503-04 - POST "$M/v1/apps" --json '{"name": "x"}'
-health not_ready "$M" "p2p-m cannot reach the storage."
-health degraded "$N1" "The node cannot reach the storage."; ask true c1 "$N1" $L4 2 44 "$ACME"
+health degraded "$M" "p2p-m cannot reach the storage."; health degraded "$N1" "The node cannot reach the storage."
+revision c1 $L4 2; change p2pm-000i-200-01 c1 $L4 2 '{"remove": [["acme", "60"]]}'
+is "Data changed. Nodes follow with the next bundle release." .message
+call p2pm-000y-503-03 - POST "$M/v1/bundle/release"
+ask true c1 "$N1" $L4 2 60 "$ACME"
 gateway storage 7070; health healthy "$M"; health healthy "$N1"
+wait_node "$N1"; ask false c1 "$N1" $L4 2 60 "$ACME"
+```
+
+**The database does not answer** (FR-049). p2p-m refuses every request, and the nodes go on.
+
+```bash
+stop database
+health not_ready "$M" "p2p-m cannot use its database."
+call p2pm-0001-503-04 - POST "$M/v1/apps" --json '{"name": "x"}'
+health healthy "$N1"; ask true c1 "$N1" $L4 2 44 "$ACME"
+database; health healthy "$M"
 ```
 
 **The key file of a node is empty, and later holds a wrong key** (FR-058). In a running node, an empty file changes nothing: the last key stays in use. At a start with a wrong key, the node answers from its saved bundle.
@@ -986,36 +1070,28 @@ stop node1; node node1; health degraded "$N1" "The storage refuses the key of th
 cp "$Q/conf/storage.yml" "$Q/conf/storage1.yml"; health healthy "$N1"
 ```
 
-**The root of the bundle is gone.**
+**The root of the bundle is gone** (FR-056). p2p-m begins a new series, and puts the complete bundle there again. It stops first here, so that the page can look at the node before that.
 
 ```bash
+revision c1 $L4 2; EARLY=$R; release; OLD=$(bundle "$M"); stop manage
 s3 --request DELETE "$ROOT"
-health degraded "$N1" "The storage has no bundle at this place."
-health not_ready "$M" "The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back on the host."
-put_back
+health degraded "$N1" "The storage has no bundle at this place."; ask true c1 "$N1" $L4 2 61 "$ACME"
+manager; new_series "$OLD"
+health healthy "$M"; wait_node "$N1"; health healthy "$N1"
+R=$EARLY; change p2pm-000i-409-06 c1 $L4 2 '{"remove": [["acme", "61"]]}'
 ```
 
-**An older bundle comes back** (FR-050). No removed entry comes back with it.
+The count goes on in a new series, and never starts again. Example: after `1766390400-4711` comes `1797931200-4712`. The next version of each lock skips one hundred (100) numbers, and every revision from before is outdated.
+
+**An older bundle comes back** (FR-050). No removed entry comes back with it. p2p-m knows this bundle, and puts its last one there again.
 
 ```bash
-s3 --output "$Q/root.old" "$ROOT"
+release; s3 --output "$Q/root.old" "$ROOT"
 revision c1 $L4 2; change p2pm-000i-200-01 c1 $L4 2 '{"remove": [["acme", "61"]]}'
-wait_node "$N1"; ask false c1 "$N1" $L4 2 61 "$ACME"
-s3 --request PUT --data-binary "@$Q/root.old" "$ROOT"
+release; wait_node "$N1"; ask false c1 "$N1" $L4 2 61 "$ACME"
+stop manage; s3 --request PUT --data-binary "@$Q/root.old" "$ROOT"
 health degraded "$N1" "The node refused a bundle, because it is older than its own."; ask false c1 "$N1" $L4 2 61 "$ACME"
-put_back
-```
-
-**The own part of p2p-m has a wrong signature** (FR-057). The nodes do not read it, so they stay healthy.
-
-```bash
-OWN="$S/p2p-own/dev/root"
-s3 --output "$Q/own.good" "$OWN"
-jq -cj '.signatures[0].sig |= "AAAA" + .[4:]' "$Q/own.good" > "$Q/own.bad"
-s3 --request PUT --data-binary "@$Q/own.bad" "$OWN"
-health not_ready "$M" "The signature in the storage is wrong. Check own_part and check_keys in the config file, or run p2p-m put-back on the host."
-health healthy "$N1"
-put_back
+manager; health healthy "$M"; health healthy "$N1"
 ```
 
 **The saved bundle of a node is damaged.** With the storage, the node takes the bundle from there. Without the storage, it refuses every question.
@@ -1028,60 +1104,82 @@ ask p2pd-0001-503-0c c1 "$N2" $L4 2 44 "$ACME"
 gateway storage2 7071 --readonly; health healthy "$N2"
 ```
 
-**p2p-m stops hard in the middle of its work** (FR-056). Each change with an `ok` must be there afterwards, and each change in the state must have one (1) record.
+**One of two p2p-m stops hard in the middle of its work** (FR-056, FR-066). Both use the same database. Each change with an `ok` must be there afterwards, and each change in the state must have a record. After a hard stop, the same record can come two (2) times, always with the same ID. The second p2p-m brings all changes into the storage without help. Here, each p2p-m writes its log into a file of its own, because both run on this host and the page reads both files. On several hosts, use stdout or an HTTPS address (`records.md`, section 3.6).
 
 ```bash
+sed -e 's/:8444$/:8445/' -e 's/:8454$/:8455/' -e 's/changes\.jsonl$/changes2.jsonl/' "$Q/conf/manage.yml" > "$Q/conf/manage2.yml"
+manager manage2; health healthy "$M2"
 revision c1 $L4 2; HARD=
 for n in $(seq 20); do
   ANSWER="$Q/hard$n" change p2pm-000i-200-01 c1 $L4 2 "{\"put\": [{\"key\": [\"hard\", \"$n\"], \"value\": [\"accountant\"]}]}" > "$Q/hard$n.txt" 2>&1 & HARD="$HARD $!"
 done
 sleep 0.3; kill -9 "$(cat "$Q/pid/manage")"; wait $HARD; rm "$Q/pid/manage"
-manager; health healthy "$M"; sleep 3
+M=$M2 release
+manager; health healthy "$M"; wait_node "$N1"; sleep 3
+jq -cR --arg l "$L4" 'fromjson? | select(.kind == "data_changed" and .lock == $l)' "$Q"/log/changes*.jsonl | jq -sc 'unique_by(.id) | .[].added[]?' > "$Q/hard.keys"
 revision c1 $L4 2; lost=0; silent=0
 for n in $(seq 20); do
   there=$(get "[.entries[] | select(.key == [\"hard\", \"$n\"])] | length")
   grep -q '^ok' "$Q/hard$n.txt" && [ "$there" = 0 ] && lost=$((lost + 1))
-  written=$(jq -c "select(.kind == \"data_changed\" and .lock == \"$L4\") | .added[]? | select(. == [\"hard\", \"$n\"])" "$Q/log/changes.jsonl" | wc -l)
-  [ "$there" = "$written" ] || silent=$((silent + 1))
+  [ "$there" = "$(grep -cxF "[\"hard\",\"$n\"]" "$Q/hard.keys")" ] || silent=$((silent + 1))
 done
 verdict 0 $lost "changes with an ok that are gone"; verdict 0 $silent "changes without exactly one (1) record"
+stop manage2
 ```
 
-**p2p-m loses its host.** `take-over` makes a new copy from the storage. Apps, locks, and data are the same, but a revision from before no longer fits.
+**The database comes from a backup** (FR-056). First make the backup, and then two (2) more changes: remove an entry, and publish a version.
 
 ```bash
-revision c1 $L4 2; EARLY=$R; stop manage; mv "$Q/data/manage" "$Q/data/manage.lost"
-echo yes | ends 0 manage take-over --highest-on-nodes "$(bundle "$N1")"
-manager; health healthy "$M"
-call p2pm-0005-200-01 c1 GET "$M/v1/apps/$(id c1)"
-R=$EARLY; change p2pm-000i-409-06 c1 $L4 2 '{"remove": [["acme", "44"]]}'
+stop manage; stop database; cp -a "$Q/data/database" "$Q/data/backup"; database; manager; health healthy "$M"
 revision c1 $L4 2; change p2pm-000i-200-01 c1 $L4 2 '{"remove": [["acme", "44"]]}'
+publish p2pm-000f-201-01 c1 $L4 "After the backup." --form file=@"$Q/policy/bill1.star" --form contract=@"$Q/policy/roles.json"; LOST=$(get .version)
+release; wait_node "$N1"; ask false c1 "$N1" $L4 2 44 "$ACME"
+```
+
+Then restore it. The storage now has a newer bundle than the database, so p2p-m stops, and a person decides. The nodes keep their bundle.
+
+```bash
+stop manage; stop database; rm -r "$Q/data/database"; mv "$Q/data/backup" "$Q/data/database"; database
+call p2pd-0002-200-01 node1 GET "$N1/v1/bundle"                        # the dump shows what is lost
+is "$LOST" "[.locks[] | select(.lock == \"$L4\") | .versions[].version] | max"
+echo yes | ends 0 manage master-key --out "$Q/secret/master.new"       # the master key from the time of the backup works again
+mv "$Q/secret/master.new" "$Q/secret/master"; header master
+manager; health not_ready "$M" "$STOPPED"
+call p2pm-0001-503-04 - POST "$M/v1/apps" --json '{"name": "refused"}'
+ask false c1 "$N1" $L4 2 44 "$ACME"
+```
+
+The person decides that the database counts, and deletes the object `root`. p2p-m goes on after one (1) minute. The entry that somebody removed after the backup is back, so somebody must remove it again. No version gets a number that a node already knows.
+
+```bash
+s3 --request DELETE "$ROOT"
+WAIT=120 health healthy "$M"; wait_node "$N1"; health healthy "$N1"
+ask true c1 "$N1" $L4 2 44 "$ACME"
+revision c1 $L4 2; change p2pm-000i-200-01 c1 $L4 2 '{"remove": [["acme", "44"]]}'
+publish p2pm-000f-201-01 c1 $L4 "Again." --form file=@"$Q/policy/bill1.star" --form contract=@"$Q/policy/roles.json"; is $((LOST + 100)) .version
 wait_node "$N1"; ask false c1 "$N1" $L4 2 44 "$ACME"; health healthy "$N1"
 ```
 
-After `take-over` or `put-back`, each bundle has a new series. The count goes on, and never starts again. Example: after `1766390400-4711` comes `1797931200-4712`. If a node or the other side had a higher number than the kept state, or the same number with other content, the next version of each lock skips one hundred (100) numbers.
-
 ### 11.2 Only with injected answers
 
-No `curl` can make a storage answer 500 after it saved. The Go tests inject these answers. `storage-format.md`, sections 8.3 to 8.6, has the complete tables. They hold for `p2p-m serve` and for the host commands.
+No `curl` can make a storage answer 500 after it saved. The Go tests inject these answers. `storage-format.md`, sections 8.3 to 8.6, has the complete tables.
 
-| Answer to the write of a root | Expected |
+| Answer | Expected |
 |---|---|
-| 500, timeout, or a broken connection, but the root is saved | p2p-m reads the root, finds its own bytes, and answers with success |
-| The same, and the old root is still there | It sends the same bytes with the same condition again. It sends a root a maximum of three (3) times |
-| Unclear to the end | 504 `outcome_unknown`, such as `p2pm-000i-504-0a`. Then 503 for every request until the save is finished. No restart is needed. A host command ends with 6 |
-| 403, or 429 three (3) times, for the own part | 503 `not_ready`. Nothing changed, and the log has no record |
-| 412, and other bytes are there | Someone else wrote. p2p-m refuses every request until a person decides |
-| A storage that ignores the conditions | `p2p-m init` ends with 4: `p2p-m: This storage does not check conditions on a write, so p2p cannot use it.` |
+| 500, timeout, or a broken connection after the write of a root | p2p-m sends the same bytes again. It sends a root a maximum of three (3) times |
+| The same, three (3) times | `release_bundle` answers `p2pm-000y-503-03`, and p2p-m is `degraded`: `p2p-m cannot reach the storage.` The changes stay saved, and the next call tries again |
+| 401 or 403 | The same, with `The storage refuses the key of p2p-m.` |
+| The write of an older root arrives after the newest one | p2p-m finds it after about five (5) seconds, and sends the newest root again |
+| The connection to the database breaks while it saves a change | 504 `outcome_unknown`, such as `p2pm-000i-504-0a`. A host command ends with 6 |
 | A bundle with a policy that does not load (US4, scenario 6) | Only this version gets `p2pd-0001-422-08`. Other versions decide, and the removal in the same bundle takes effect. The node is `degraded`: `The node cannot load one (1) policy.` |
 
 ### 11.3 The files of a deleted version are gone
 
-Section 7 deleted version 1 of a lock. Its policy file was in no other version. p2p-m deletes such a file ten (10) minutes after it found it, and it looks for them again after each start. This block therefore waits a maximum of fifteen (15) minutes after the last start.
+Section 7 deleted version 1 of a lock. Its policy file was in no other version. The file must be ten (10) minutes old, and p2p-m looks every ten (10) minutes. This block therefore waits until a maximum of twenty-five (25) minutes after the deletion.
 
 ```bash
-until [ "$(stored p2p-bundles "$Q/policy/bill3.star")$(stored p2p-own "$Q/policy/bill3.star")" = 00 ] || [ $((SECONDS - MANAGER_STARTED)) -gt 900 ]; do sleep 10; done
-verdict 00 "$(stored p2p-bundles "$Q/policy/bill3.star")$(stored p2p-own "$Q/policy/bill3.star")" "copies of the deleted policy"
+until [ "$(stored p2p-bundles "$Q/policy/bill3.star")" = 0 ] || [ $((SECONDS - DELETED)) -gt 1500 ]; do sleep 10; done
+verdict 0 "$(stored p2p-bundles "$Q/policy/bill3.star")" "copies of the deleted policy"
 ```
 
 ## 12. The images

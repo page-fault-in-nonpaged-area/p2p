@@ -550,7 +550,7 @@ Only exactly `true` opens a block (FR-022). `1`, `"true"`, and `[true]` do not.
 | share a policy | same | `dev/p-p2pm-000j-422-05` (`check_failed`). Nothing changes. |
 | load a bundle into a standalone node | same | `dev/p-p2pd-0003-422-05` (`check_failed`). The node keeps its old bundle. |
 | a node pulls a bundle from the storage, or reads its saved bundle at its start | same, for example after a change of the release | The node uses the bundle. Only questions about this version get `policy_not_loaded`. The node is degraded. The command `pull_bundle` tries again every minute (FR-052). |
-| p2p-m loads the bundle before a save | same | p2p-m leaves out a version that this save adds. Only the request that published it gets 503 (`not_ready`), and the other changes are saved. An older version stops nothing. p2p-m is then degraded (`storage-format.md`, section 8.1). |
+| p2p-m loads the stored policies for a bundle release | same | p2p-m makes the bundle release all the same, because a node refuses only this version. p2p-m is then degraded (`storage-format.md`, section 8.2). |
 
 **A panic during the check of a file** counts as a problem of this file: `The code at the top level stops with a mistake: p2p has a mistake.`, with line 1. The table above then applies. Reason: one (1) file must not keep a node from taking a bundle, or stop p2p-m.
 

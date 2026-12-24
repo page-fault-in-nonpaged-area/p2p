@@ -3,8 +3,8 @@
 This document says what we chose, why, what we left out, and what nobody has checked. It gives no forms and no field names. The documents in the last column of the first table own those.
 
 - "Measured" means that a program ran. "Calculated" means that a program or a person computed it. "Read" means that it comes from a page or from source code. Everything else is a judgement.
-- All measurements are from 2026-12-22 and 2026-12-23. The older ones ran on a shared Linux machine with 20 processors and 17 GB of memory. The tests of the finished code run on a second shared machine with 20 processors. Other work ran on both at the same time, so all times are rough.
-- "Finished" means that a part of p2p is built and tested. Both complete programs run. A time or size in the specification is a target until `proof/RESULTS.md` has a result for it.
+- All measurements are from 2026-12-22 to 2026-12-24. The older ones ran on a shared Linux machine with 20 processors and 17 GB of memory. The tests of the finished code run on a second shared machine with 20 processors. Other work ran on both at the same time, so all times are rough.
+- "Finished" means that a part of p2p is built and tested. Both complete programs run. The finished p2p-m keeps its state in files of its own. With Postgres (section 8), only test programs have run. A time or size in the specification is a target until `proof/RESULTS.md` has a result for it.
 - `decisions.md` has the reasons for the rules of p2p itself. This document has the reasons for how we build it.
 
 | # | Subject | Decision | Exact rules in |
@@ -14,9 +14,9 @@ This document says what we chose, why, what we left out, and what nobody has che
 | 3 | Starlark | starlark-go at one pinned commit, with our own guards | `policy-file.md` |
 | 4 | Data in memory | One compact block for each data set | section 4 here |
 | 5 | S3 client | `aws-sdk-go-v2` | `config.md`, `storage-format.md` |
-| 6 | Conditional writes | Branch on the HTTP status, and read back when unsure | `storage-format.md`, section 8 |
+| 6 | Writes to the storage | No condition. Always the same bytes under the same name | `storage-format.md`, section 8 |
 | 7 | Test server | `gofakes3` and a small HTTPS server of our own, inside the test | section 7 here |
-| 8 | State of p2p-m | Own files, no database | `storage-format.md` |
+| 8 | State of p2p-m | Postgres, in normal tables with one row for each entry | `database.sql` |
 | 9 | Signature | Ed25519 in a DSSE envelope | `storage-format.md`, section 3 |
 | 10 | Large data sets | Cut at keys, by their hash | `storage-format.md`, section 5 |
 | 11 | YAML | `go.yaml.in/yaml/v4` | `config.md` |
@@ -43,7 +43,7 @@ All direct dependencies of the module `p2p-d`:
 | `golang.org/x/sys` | v0.50.0 | the terminal of the program `p2p` |
 | `github.com/johannesboyne/gofakes3` | v1.4.0 | tests only |
 
-p2p-m gets the shared code as a copy (section 13), and needs the same versions. The guard has no dependency (FR-021). A new dependency needs a reason (constitution, principle VI).
+p2p-m gets the shared code as a copy (section 13), and needs the same versions. Only p2p-m also needs `github.com/jackc/pgx/v5` v5.13.0, for its database (section 8). The guard has no dependency (FR-021). A new dependency needs a reason (constitution, principle VI).
 
 ## 1. Go version and toolchain
 
@@ -235,7 +235,7 @@ Measured with the real node and the content of SC-011, with HTTP, TLS, records, 
 | Address form | path style | It works with R2, S3, and the test server. |
 | Protocol | HTTPS with HTTP/1.1 only | A dead HTTP/2 connection could hold all 64 downloads. This is a judgement, and not measured. |
 | Proxy | none, also if the environment names one | Measured: the SDK sent its request for the key of a container through `HTTP_PROXY`, without encryption. |
-| Redirects | off | An answer 301 is a refusal (`storage-format.md`, section 8.4). |
+| Redirects | off | An answer 301 is a refusal (`storage-format.md`, section 8.3). |
 | Own log of the SDK | off | Measured: it writes warnings to stderr, in the middle of our log. |
 | Credentials from a file | own provider | Measured: a provider without an expiry is asked one time only, so the SDK never sees a new key. With an expiry and a missing file, the request fails. FR-058 wants the last key that worked. |
 
@@ -257,7 +257,7 @@ Measured with the real node and the content of SC-011, with HTTP, TLS, records, 
 - The lesson: the SDK does not limit what a server sends. Our code must do it for every answer.
 
 **Alternatives considered**
-- [`minio-go`](https://github.com/minio/minio-go) v7.4.1: 19 modules, and it needs Go 1.26. It has the conditions that we need. Not run. No advantage.
+- [`minio-go`](https://github.com/minio/minio-go) v7.4.1: 19 modules, and it needs Go 1.26. Not run. No advantage.
 - *Own client on the signer of the SDK:* only 2 modules. We would write XML, errors, retries, and the access of the host ourselves.
 
 **Price of looking for bundles.** 100 nodes that look every 5 seconds send 51.84 million GETs in 30 days. Calculated from the price lists: about 20.74 USD in S3 us-east-1 ([prices](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-1/index.csv)), and about 15.06 USD in R2 ([prices](https://developers.cloudflare.com/r2/pricing/)). We assume that an answer 304 costs a full GET. Neither page says so.
@@ -270,45 +270,36 @@ Measured with the real node and the content of SC-011, with HTTP, TLS, records, 
 - A PUT does not sign its content (`UNSIGNED-PAYLOAD`), so only TLS protects the bytes on their way. The first run against real storage must show that both accept this.
 - The SDK corrects its clock from the header `Date` of the storage. The tests cover this only against a server of their own.
 
-## 6. Conditional writes
+## 6. Writes to the storage
 
-**Decision.** Files get `If-None-Match: *`. A root gets `If-Match` with the `ETag` that the storage returned, or `If-None-Match: *` if it is new. After an answer that says nothing certain, p2p-m reads the object and compares its bytes. If the old bytes are there, it sends **the same bytes with the same condition** again.
+**Decision.** No write of p2p-m has a condition. p2p-m needs only GET, PUT, DELETE, and a list. The name of a file is the SHA-256 of its content. The finished root is in the database before p2p-m sends it, so each try of each p2p-m sends the same bytes. `decisions.md` has the reasons, under [No write with a condition](./decisions.md#no-write-with-a-condition).
 
-**What p2p sends again.** A save of `p2p-m serve` and the host commands follow the same rules (`storage-format.md`, sections 8.3 and 8.4):
+**What p2p sends again** (`storage-format.md`, sections 8 and 9):
 
-| Request | Maximum | Rule |
-|---|---|---|
-| PUT of a file | 5 sends | The name is the SHA-256 of the content, so a repeated send is safe. After 429, it waits 1 second |
-| PUT of a root | 3 sends | The same bytes with the same condition. After an unclear answer, p2p-m reads the root first. After 429, it waits 1 second |
-| GET of a file by a node | 5 sends | Waits of 100, 200, 400, and 800 ms, each changed by up to 20 percent. The node keeps the files that it already has |
-| Any request with a storage key that has not worked yet, and that gets 401 or 403 | 1 more send | With the last key that worked. The storage changed nothing, so this is safe (`config.md`, section 7) |
-
-A save whose end is not known is finished later only by `serve`, in the command `compare_state`. A host command ends after its first try.
+| Request | Rule |
+|---|---|
+| PUT of a file | At most 5 sends. The name is the SHA-256 of the content, so a repeated send is safe. After 429, it waits 1 second |
+| PUT of a root | At most 3 sends, always of the same bytes. After 429, it waits 1 second |
+| GET of a file by a node | At most 5 sends. Waits of 100, 200, 400, and 800 ms, each changed by up to 20 percent. The node keeps the files that it already has |
+| Any request with a storage key that has not worked yet, and that gets 401 or 403 | 1 more send with the last key that worked. The storage changed nothing, so this is safe (`config.md`, section 7) |
 
 **Rationale**
-- S3 and R2 both support these conditions ([S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html), [R2](https://developers.cloudflare.com/r2/api/s3/conditional-operations/)). They are what FR-049 asks for.
-- An own write can look like the conflict of another writer. Measured: the SDK sends up to 3 times after 429, 500, and 503. If the first PUT was saved and only its answer got lost, the second one gets 412. The retries of the SDK are therefore off, and p2p-m looks at the bytes.
-- R2 allows one write each second to one object ([limits](https://developers.cloudflare.com/r2/platform/limits/)). p2p-m puts all changes of one second into one root.
+- Only one p2p-m at a time makes a bundle release, because it holds the lock on one row of the database. The storage does not have to protect p2p-m from itself.
+- A PUT with a timeout can still arrive later, and put an older root over the newest one. p2p-m looks at the root before each bundle release, and otherwise every five seconds. It then sends the newest root again. Nodes refuse a lower number (FR-050).
+- The same bytes twice do no harm. *Other* bytes under the same number would. This is why the root is in the database first.
+- The retries of the SDK stay off. p2p-m decides after each answer what it does.
+- R2 allows one write each second to one object ([limits](https://developers.cloudflare.com/r2/platform/limits/)), and answers more with 429. p2p-m puts all changes of one second into one root.
 
-| Case | S3 | R2 |
-|---|---|---|
-| `If-None-Match: *`, and the object is there | 412 | 412 |
-| `If-Match` with another `ETag` | 412 | 412 |
-| `If-Match`, and the object is missing | 404 | probably 412. The page says only that it fails |
-| Two writers at the same time | 409, or 404 if a deletion won | One after the other. The loser gets 412 |
-| More than one write each second to one object | no such answer known | 429 |
-
-**Why reading back is not enough.** A PUT with a timeout can still arrive after the read, so "the old bytes are there" proves nothing. The same bytes with the same condition can win only one time, so sending them again is safe. Sending *other* bytes under the same number would not be.
+**What this overrules.** This section said before that each write needs a condition: `If-None-Match: *` for files, and `If-Match` with the `ETag` for a root. S3 and R2 both support this ([S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html), [R2](https://developers.cloudflare.com/r2/api/s3/conditional-operations/)). Garage v2.6.0 does not. The conditions were the only protection from a second p2p-m, as long as there was no database.
 
 **Alternatives considered**
-- *No condition, only one running p2p-m:* two copies can run by mistake and undo each other's changes (FR-049).
+- *Conditions where the storage has them:* they would only save the seconds after a late write. Every test would have to run in two ways.
 - *A lock object in the storage with a time limit:* it needs clocks that agree. A slow writer can also continue after its lock ended.
-- *A lock service beside the storage:* one more service to run.
 
 **Not verified**
-- The rows for S3 and R2 come from their pages. `p2p-m init` therefore tests the conditions on the real storage before it starts an installation (`commands.md`, section 3.4). It passed only against the test server.
 - The numbers of sends and the waits are judgements.
-- A PUT that arrives late comes only from a server of the tests, also in random histories. The rule held in all of them. Nobody has seen how often a real storage does this.
+- Nobody has seen how often a real storage lets a PUT arrive late. Such a PUT comes only from our tests and from the model.
+- In the model, a late PUT hid a restore of the database in 3 of 177 cases, with 90 seconds between the crash and the start. p2p-m then does not stop by itself. The steps after a restore cover this (`commands.md`, section 3.6).
 
 ## 7. Test server for the storage
 
@@ -320,7 +311,6 @@ A save whose end is not known is finished later only by `serve`, in the command 
 Tests of other packages use a storage in memory behind the interface of the domain.
 
 **Rationale**
-- Measured: in 50 rounds with 16 writers at the same time, exactly one writer won each time, for both conditions.
 - `gofakes3` adds 2 modules to the tests. It needs no container and no fixed port, so many agents can test at the same time.
 - `gofakes3` is a friendly server. The faults of section 5 did not show with it.
 
@@ -328,9 +318,8 @@ Tests of other packages use a storage in memory behind the interface of the doma
 
 | Injected case | Reason |
 |---|---|
-| 404 for `If-Match` on a missing object | S3 answers 404, and `gofakes3` 412 |
 | 401 and 403 | `gofakes3` accepts every key |
-| 409, 412, 429, 500, and 201 to 299 | Section 6. The test counts the sends |
+| 409, 412, 429, 500, and 201 to 299 | Section 6. The test looks at what p2p sends next |
 | 500 or a broken connection *after* the storage saved the object | The most important case for FR-049 and FR-056 |
 | A PUT that arrives after the next GET | Section 6 |
 | Endless headers, a body without an end, a server that says nothing, a list in a circle | A broken or hostile storage must not stop a node |
@@ -340,42 +329,92 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | Server | Why not |
 |---|---|
 | MinIO | Its repository is archived. The last release is from 2025-10 ([repository](https://github.com/minio/minio)) |
-| Garage v2.6.0 | No conditional PUT yet ([issue 1052](https://git.deuxfleurs.fr/Deuxfleurs/garage/issues/1052)) |
-| SeaweedFS 4.59, RustFS 1.1.0 | Need a process of their own. The conditions are in their source. Not run |
-| [versitygw](https://github.com/versity/versitygw) v1.12.0 | Passed the same 50 rounds, and answers 404 like S3. It links 74 modules, and allows one server in a process. It is a possible second check, in a module of its own |
+| Garage v2.6.0 | Needs a process of its own. It has no conditional PUT yet ([issue 1052](https://git.deuxfleurs.fr/Deuxfleurs/garage/issues/1052)), so one run against it must show that p2p needs none. Not run |
+| SeaweedFS 4.59, RustFS 1.1.0 | Need a process of their own. Not run |
+| [versitygw](https://github.com/versity/versitygw) v1.12.0 | Ran, and answers 404 like S3. It links 74 modules, and allows one server in a process. It is a possible second check, in a module of its own |
 
 **Not verified**
 - A fake proves nothing about S3 or R2. One run against each of them is needed before the first release. It needs a person with an account.
 
-## 8. No database
+## 8. Postgres
 
-**Decision.** p2p-m has no database. Its own part of the storage, the copy on its host, and the disk of a node all have one form: files that are named after their SHA-256 and never change, and one root that names them. Apps, locks, and access are in memory. Entries stay on the disk and are read part by part.
+**Decision.** p2p-m keeps its whole state in one Postgres database, version 15 or newer, in normal tables ([database.sql](./contracts/database.sql)). Each entry of each version is one row. The library is `github.com/jackc/pgx/v5`. The storage holds only the bundle, and p2p-m can make the bundle again from the database. `decisions.md` has the reasons, under [p2p-m on Postgres](./decisions.md#p2p-m-on-postgres).
 
 **Rationale**
-- The storage must hold everything that p2p-m needs (FR-049), so its form must exist anyway. A database would be a second form of the same state, with code that translates and that can be wrong.
-- p2p-m compares its copy with the storage after each `compare_interval`, which is one minute by default, and before each save (FR-056). With one form, this is a comparison of the SHA-256 of small root files. With a database, "equal" needs a definition of its own.
-- Files that never change need no transaction. Only the root is replaced, and it goes last. The state before stays complete until then.
-- Equal policy files are stored one time without extra work (FR-063).
+- Several p2p-m can run, because no state lies in the memory or on the disk of one of them.
+- A change is one transaction with its record for the log. There is no half of a change after a crash, and nothing to finish.
+- The first statement of each change locks one row and takes the next number. All changes thus have one order, and the bundle with the number N has exactly the changes 1 to N.
+- A bundle release locks another row. If its process ends, Postgres frees the row, and the next p2p-m goes on.
+- p2p-m saves the finished, signed root in the database before it sends it. Each later try sends the same bytes.
+- The value of an entry is `json` and not `jsonb`. `jsonb` makes a whole number of `2.5e+06`, and loses `-0.0`.
 
-**This overrules our own report**, which recommended SQLite. Its reason was that files would need atomic changes over several files, and indexes. The first point is solved by files that never change. The second is small: 10,000 apps and 10,000 locks fit into maps in memory. The advice was right for tables that change in place.
+**What this overrules.** This chapter said before that p2p-m needs no database, because the storage had to hold everything in any case. This was right for one p2p-m. It does not work for several, and the project owner wants to repair rows with SQL.
 
-**The price.** The steps after a crash are ours. SQLite brings them tested, with `journal_mode=WAL` and `synchronous=FULL`. p2p has 9 places where a save can stop and 9 rows for the comparison (`storage-format.md`, sections 8.5 and 8.6). A test must stop the program at each of them.
+**What others do.** Read on 2026-12-24 in their sources:
+
+| System | How it stores its state | Protection of the rows against changes |
+|---|---|---|
+| OPA Control Plane | Normal tables with tables between them. A data document is one row for each path, as bytes. Tokens as SHA-256, other secrets in clear. It builds bundles every 30 seconds and puts them into S3 | None found |
+| OpenFGA, SpiceDB | One row for each relationship. Models as bytes | None found in the files that we read |
+
+**What ran.** All measurements of this chapter come from test programs and scripts on a real Postgres in Docker. They are not the code of p2p-m. "Final tables" are those of [database.sql](./contracts/database.sql). The other runs had an earlier form of them.
+
+*Rows against blocks.* Our first design kept the entries in blocks of up to 4,096. Postgres 17.12 and 18.7, with an earlier form of the tables. The test program made its own checks of each change:
+
+| Case | One row for each entry | Blocks |
+|---|---|---|
+| 16 writers in one data set | 412 to 486 changes each second | 121 to 180 |
+| The same, with 0.5 ms more for each request to the database | 174 to 192 | 67 to 106 |
+| Replacement of 1,000,000 entries, time in which other changes wait | 0.9 to 1.8 s. With 300 differences 21 ms | 1.05 to 1.2 s |
+| Preparing a bundle release after one change, set of 100,000 / 1,000,000 | 23 / 38 ms | about the same |
+| Reading a whole set of 100,000 / 1,000,000 and cutting it into parts | 0.5 / 3.6 s | not needed |
+| Size of 1,000,000 entries | 193 MB, and up to 584 MB with rows that Postgres has not cleaned yet | 236 MB after the runs |
+
+- The order of the keys and the bytes of all parts were equal to those of the code that cuts parts today.
+
+*The final tables.* Postgres 18.7:
+
+| Case | Result |
+|---|---|
+| Storing 1,000,000 entries under a temporary name, before the change takes its turn | 14.0 and 14.4 s |
+| The same without the foreign key from an entry to its data set | 5.2 to 5.4 s |
+| The swap after it, in which other changes wait | 0.8 s |
+| Small changes in one data set, from 16 connections | 614 each second |
+
+- 548 checks passed, 137 on each of 15.20, 16.16, 17.12, and 18.7. They cover wrong rows that the tables must refuse, changes by hand, a transaction that somebody leaves open, and deletions beside an upload and a bundle release.
+
+*Changes by hand.* Tested with SQL on these tables:
+- 16 writers ran beside 4 people with SQL. They made 3,734 and 665 changes, and took exactly 4,399 numbers. There was no deadlock and no error.
+- A person with the rights for a repair could not delete the line in the log, change the number, switch the trigger off, or pass as p2p-m.
+- A transaction that a person left open stopped the other changes for 15.0 s. Then Postgres ended it, and they went on.
+- The triggers cost nothing that we could measure: 443 and 459 changes each second with them, and 452 and 457 without.
+
+*Bundle releases and faults.* An earlier form with blocks, Postgres 17 and 18, a storage in memory, and processes that were stopped or killed:
+- The bundle with the number N always had exactly the changes 1 to N, in about 14,900 changes and 900 roots, with 1,200 connections that were killed. One number never had two contents.
+- There was no deadlock. Limits held when many requests came at once. A right that ended during an upload no longer counted. Everything arrived after the faults ended.
+- 100 callers at once made 159 changes each second.
+- Reading and building all 256 shards took 207 ms.
+- A process that freezes while it reads a result kept its lock for more than 60 seconds. With `tcp_user_timeout` of 15 seconds, the lock was free after 15.1 seconds. Every transaction of p2p-m therefore sets it.
+
+**The price.** One more service, with a password, a backup, and outages of its own. Every change waits for the one before it. The upload to the storage comes after the answer, so SC-005 gets harder.
 
 **Alternatives considered**
 
 | Choice | For | Against |
 |---|---|---|
-| SQLite, `modernc.org/sqlite` v1.64.0 | One process, no C compiler. Measured: 2.99 s for 1,000,000 inserts, 0.69 s for a full scan, 111 MiB | A second form of the state, and 8 modules. That run was in memory and says nothing about a disk |
-| SQLite, `mattn/go-sqlite3` v1.14.55 | Measured: 2.18 s and 0.80 s | Needs a C compiler |
-| PostgreSQL | Known to every team | A second service with credentials, a backup, and an outage of its own |
+| Own files, in the storage and on the host | No service beside the storage. Finished and tested: no acknowledged change was lost, whatever step a test stopped | Only one p2p-m can run, and nobody can repair a row |
+| SQLite, `modernc.org/sqlite` v1.64.0 | One process, no C compiler. Measured: 2.99 s for 1,000,000 inserts, 0.69 s for a full scan, 111 MiB. That run was in memory and says nothing about a disk | Only one host, like files |
+| SQLite, `mattn/go-sqlite3` v1.14.55 | Measured: 2.18 s and 0.80 s | The same, and it needs a C compiler |
+| Entries in blocks inside of Postgres | A copy of 1,000,000 entries into a new version is one row, and took 2 ms | Nobody can repair an entry with SQL. Slower for small changes |
+| A library for changes of the tables, such as `golang-migrate` | Known | Read in its source: it fails if the tables have a version whose file it does not know. The release before could then not start again after an update |
 | A message broker for bundles | Changes arrive at once | Nodes and p2p-m must meet only in the storage (principle IV) |
 
-**Proven since the first version of this page**
-- Tests stop a save at each request to the storage and at each step on the disk, end the complete program with SIGKILL at each of these points, and compare all rows of the table afterwards. No acknowledged change was lost, and no change was there by half.
-- With 10,000 locks and 20,000 versions, p2p-m keeps 39.5 MiB in memory. It starts in 0.48 s, and a small save needs 41 ms against a storage on the same machine.
-
 **Not verified**
-- Power loss on a real disk. The tests end the program, and not the machine.
+- The rules of p2p-m on these tables, and SC-005 with an upload that comes after the answer. 8 to 9 seconds at most for a small change is calculated.
+- A change by hand on its whole way to a node, and an entry that does not fit its contract and holds back the bundle release.
+- A user with these rights on Aurora or Cloud SQL, a proxy for connections such as PgBouncer, and Postgres 19.
+- The stop of p2p-m because of another bundle, its 60 seconds, and the search for missing files. They ran only in a model, a program in Python without Postgres and without a storage.
+- A superuser of the database can switch off the triggers and the log. Nothing in p2p prevents this.
 
 ## 9. Signature envelope
 
@@ -383,10 +422,10 @@ Tests of other packages use a storage in memory behind the interface of the doma
 
 **Rationale**
 - The signature is over the exact bytes. A reader checks it before it parses anything. No canonical JSON is needed for the signature.
-- The type of the content is part of what is signed. One key signs the bundle and the own part, and neither can pass as the other.
-- The list and its signature are in one object. A conditional PUT covers only one object, and nodes must see a change completely or not at all (FR-050).
+- The type of the content is part of what is signed, so nothing else with the same key can pass as a bundle.
+- The list and its signature are in one object. One PUT covers only one object, and nodes must see a change completely or not at all (FR-050).
 - It is a few lines on the standard library.
-- The root stays small. Calculated: 31,514 bytes, with any number of locks. A flat list of all files, which an earlier report proposed, would have about 41,000 references in the case of SC-011. That is about 5 MB for each save and each node.
+- The root stays small. Calculated: 31,514 bytes, with any number of locks. A flat list of all files, which an earlier report proposed, would have about 41,000 references in the case of SC-011. That is about 5 MB for each bundle release and each node.
 
 **Alternatives considered**
 
@@ -423,25 +462,15 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *Cuts by content in bytes:* parts of equal size, but a changed value can then move a cut.
 - *Only the differences:* a node that was away needs all of them in order. One lost difference breaks the rest.
 
-**Marks of removed keys have a maximum.** The own part remembers each removed key for 30 days, so that an old change cannot bring the entry back (FR-040). One part holds a maximum of 4,096 marks, and of 256 KiB of marks in canonical form. Above that, the marks with the lowest counts go first, and `forgotten` rises to the highest count among them (`storage-format.md`, section 7.2).
-- Marks count in no limit of a team, and every change of a part writes all its marks again. A data set with few entries keeps all its marks in one part.
-- Measured: one change in a part with 500,000 marks (26.9 MB) takes 0.59 seconds, without disk and upload.
-- Calculated: one request that removes 1,000,000 keys that do not exist would leave about 54 MB for 30 days.
+**Marks of removed keys have a maximum.** The database remembers each removed key for 30 days, so that an old change cannot bring the entry back (FR-040). Each data set keeps a maximum of 100,000 marks. Above that, the marks with the lowest counts go first, and `forgotten` rises to the highest count among them (`storage-format.md`, section 7.2).
+- Marks count in no limit of a team. Every key in `remove` leaves one, also a key that was not there.
 - The price: p2p-m refuses more old revisions as `outdated`, and the program reads the revision again. An old change never gets in. A removal with an old revision can also be `outdated`, and works after the program reads the revision again.
-- 4,096 and 256 KiB are judgements.
+- 100,000 is a judgement.
 
-**A `replace_all` uploads its parts before its turn.** Only one save runs at a time. If it also uploaded large data sets, every other change would wait. The parts of a `replace_all` hold no count, so their names are known before the save. The request uploads them itself, 64 at the same time, and only then asks for its turn (`storage-format.md`, section 8.1). The files are protected from removal until the save ends.
+**A `replace_all` stores its entries before its turn.** Only one change runs at a time. If a large one also stored all its rows then, every other change would wait. p2p-m therefore stores them first under a name that nobody reads, and only the swap needs the turn. Section 8 has the times. A large change without `replace_all` cannot do this, because it depends on what the change before it left. Its limit is lower for this reason.
 
-| 1,000,000 entries, 995 parts, 47 MB in each place, 1,990 PUTs | One storage request can take, until the 10 seconds of SC-005 are passed |
-|---|---|
-| Upload inside the save, 16 at the same time | about 14 ms |
-| Upload inside the save, 64 at the same time | about 47 ms |
-| **Upload before the save, 64 at the same time** | **about 120 ms** |
-
-- These times are calculated, for the removal of an entry that arrives just after the large change. With early upload, it reaches the last node after about 8 seconds at 20 ms, and after 9.7 seconds at 100 ms.
-- The work of p2p-m itself for this change was measured: about 2.05 seconds in all.
-- Old files go in batches of 256, 64 at the same time, and a waiting save waits for at most one batch. One by one, the load of SC-005 would need about 80 seconds of deletions in each minute (calculated with 20 ms for each).
-- Very large `put` changes cannot use this, because their parts hold the count of the save.
+**The upload comes with the bundle release.** p2p-m reads the entries from the database, cuts them, and uploads only the files that the last bundle does not name, 64 at the same time.
+- One bundle has all changes up to its number, so a large upload also holds back the small changes after it.
 
 **Not verified**
 - The real time of one request to S3 or R2. All times above depend on it.
@@ -481,11 +510,11 @@ Tests of other packages use a storage in memory behind the interface of the doma
 
 **Decision.** A record is one JSON object on one line. It goes to stdout, to a file, or by HTTPS.
 - **p2p-d:** a question only puts its record into a buffer of at most 64 MiB in memory. The command `send_records` empties the buffer. The scheduler calls it every second (section 19), and the program calls it once more when it stops. The node counts what it loses.
-- **p2p-m:** a save writes its records to the disk before the change, and loses none. The command `send_log` sends them.
+- **p2p-m:** a change writes its record in the same transaction of the database, and loses none. The command `send_log` sends them.
 
 **Rationale**
 - A record must not delay a decision (FR-013), and a stopped receiver is fault 11 of SC-002. So a question hands its record over and never waits.
-- The log of changes must name every accepted change (FR-048). So p2p-m holds the record before the storage has the change.
+- The log of changes must name every accepted change (FR-048). So the record and the change become valid in one step.
 - Nothing sends beside the requests, because no program works in the background (FR-065). The price: a node that crashes loses the records of about the last second.
 - Measured in a first test program, with a receiver that never answers: 640,001 records offered, 253,105 kept, 386,896 counted as lost. 99% of the hand-overs took at most 13 to 39 µs, and the longest took 4.6 ms.
 - Measured: a Go program dies when the reader of its stdout goes away, except if it ignores the signal SIGPIPE. Both services must ignore it.
@@ -501,7 +530,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 
 **Not verified**
 - How long the buffer bridges a receiver that does not answer, at full load. Calculated from 261 bytes for each record: at 38,426 questions each second, about 6.7 seconds.
-- A receiver of a real product. The tests cover HTTPS, stdout, pipes, files that somebody replaces while p2p writes, and the crash steps of p2p-m, each time with a receiver of their own.
+- A receiver of a real product. The tests cover HTTPS, stdout, pipes, files that somebody replaces while p2p writes, and a crash of p2p-m, each time with a receiver of their own.
 
 ## 13. Repositories
 
@@ -537,11 +566,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *`go.work`:* the checker refuses it, and it hides a missing `require`.
 
 **Proven since the first version of this page**
-- The code checker accepts both whole repositories, with one exception. The released version 1.0.5 refuses digits in the application part of a state code. The project owner made an exception for this one point, and the next version allows them.
-- With a letter in place of the digit, the unchanged version 1.0.5 accepts both repositories too.
-
-**Not verified**
-- The next version of the checker, because it is not released yet. Its present state of development accepts both repositories.
+- The released version 1.0.6 of the code checker accepts both whole repositories.
 
 ## 14. Comparison with OPA
 
@@ -594,8 +619,9 @@ Tests of other packages use a storage in memory behind the interface of the doma
 |---|---|---|
 | Package | Plain `testing`, beside the code, with fakes written by hand. Fuzz tests for every reader of foreign bytes | each package |
 | Samples | The examples and known values of the format documents, word for word | the packages that read or write the format |
-| Storage | The stand-ins of section 7 | `objectstore`, and the commands that use it |
-| Crash | Stop a save before and after each write, and start again | `state` of p2p-m, `nodedisk` of p2p-d |
+| Storage | The stand-ins of section 7 | `objectstore` of p2p-d, `state` of p2p-m, and the commands that use them |
+| Database | A real Postgres on the test machine, with a database of its own for each test. Commands and ports use a store in memory with the same rules | `state` of p2p-m |
+| Crash | Stop a change, a bundle release, and a save before and after each step, and start again | `state` of p2p-m, `nodedisk` of p2p-d |
 | Whole system | Real node, real p2p-m, real guard | the repository of the specification |
 | Measurement | SC-001, SC-002, SC-003, SC-005, SC-011 | the same, alone on the machine |
 
@@ -681,7 +707,10 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | Cost of the guards with the pinned commit, and the 100,000 steps | with the engine, before the default is fixed | Lower costs in the table, or a higher default |
 | Memory for each entry of the final block | with the engine | Keep the measured layout with `[]byte` |
 | p2p-d against OPA with TLS and records, ten rounds | on a quiet machine | A profile first. The largest part decides what changes |
-| Conditions, 404, 409, and 429 on real R2 and S3 | before the first release | Correct the tables in `storage-format.md`, section 8 |
+| 404, 409, and 429 on real R2 and S3 | before the first release | Correct the rules in `storage-format.md`, section 8 |
+| SC-005 with the upload after the answer | with the finished p2p-m on Postgres | A new target from the project owner, or a faster upload |
+| Changes each second, and the time that a large change holds up the others, with all rules of p2p-m | with the finished p2p-m on Postgres | A lower limit for large changes |
+| One run against Garage, which has no conditional PUT | with the finished p2p-m on Postgres | Correct the rules in `storage-format.md`, section 8 |
 | Memory of a real node with the content of SC-011, on a quiet machine and with records that wait. The first run needed 895 MB (section 4) | with the proof over both programs | Another memory limit, or smaller compiled policies |
 | Time of one PUT and one DELETE to real R2 and S3, for SC-005 | with real storage | More requests at the same time, or larger parts |
 | 13 seconds for an empty node with the 40,934 files of SC-011 | with real storage. `proof`, `TestStorage`, gives the time of one request | More downloads at the same time, or larger parts |
@@ -721,16 +750,16 @@ Tests of other packages use a storage in memory behind the interface of the doma
 - *`GOEXPERIMENT=jsonv2` in Go 1.26:* every build of every user would need this setting.
 - *A reader of our own:* the guard has one, for one small answer. For contracts, entries, and bundles it would be much more code.
 
-**Large documents.** Measured with the finished p2p-m on a shared machine, from the request to the answer, so with everything that a save does: a `replace_all` with 100,000 small entries (4 MB) took 4 seconds, and one with 1,000,000 entries (37 MB) took 35 to 41 seconds.
+**Large documents.** Measured with the finished p2p-m on a shared machine, before Postgres, from the request to the answer, so with everything that a save does: a `replace_all` with 100,000 small entries (4 MB) took 4 seconds, and one with 1,000,000 entries (37 MB) took 35 to 41 seconds.
 
 ## 19. Periodic work
 
-**Decision.** No program of p2p works in the background (FR-065). Looking for a bundle, sending records, comparing with the storage, and deleting files are commands behind a local port. A scheduler in the image calls them, and the program decides what is due. `commands.md`, section 1.8, has the operations.
+**Decision.** No program of p2p works in the background (FR-065). Looking for a bundle, sending records, making a bundle release, and deleting files are commands behind a local port. A scheduler in the image calls them, and the program decides what is due. `commands.md`, section 1.8, has the operations.
 
 **One local port**
 - Each service has a second listener, only on the loopback interface, without TLS and without a credential.
 - A credential for the scheduler would be one more secret, and would protect nothing. Whoever is in the container already has the secrets of the service.
-- On the public port, everybody could make a service work.
+- On the public port, everybody could make a service work. `release_bundle` is the exception. It is also there, because a person can want the release at once. Every change makes the same work, and everybody who can reach p2p-m can create an app.
 
 **The scheduler is `supercronic`**
 - It is a cron for containers. It runs without root, and knows seconds.
@@ -741,7 +770,8 @@ Tests of other packages use a storage in memory behind the interface of the doma
 **The program decides what is due, and not the schedule**
 - `poll_interval` would otherwise stand in the settings and in the schedule, and the two could contradict each other.
 - A call every five seconds would miss every second look, because the last look always began a little later than its call.
-- The program also knows what the schedule cannot know, such as a failed save that must be tried again after 1, 2, or 4 seconds.
+- The program also knows what the schedule cannot know, such as a save on the disk of a node that failed and must be tried again.
+- Several p2p-m have a scheduler each. The database gives each kind of work to one of them at a time.
 - A call for which nothing is due does no work, and gets 200. Of each command, only one call works at a time.
 
 **A dead scheduler must show.** A node would otherwise keep answering from an old bundle, and removed access would stay. After 60 seconds without a call, the health check is degraded.

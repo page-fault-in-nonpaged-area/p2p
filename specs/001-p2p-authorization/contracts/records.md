@@ -35,6 +35,7 @@ An ID is a prefix and 26 characters: ten for the time in milliseconds since 1970
 - The random bits come from `rand.Uint64()` of `math/rand/v2`. This function is safe for simultaneous calls, and the runtime seeds it. An ID is not a secret.
 - The examples in the API have only two characters after the time. Two decisions in the same millisecond would then often get the same ID, so the ID is longer. The API sets no length.
 - A reader removes duplicates by `id`. For p2p-m it uses `id` and `part` together (chapter 3.4).
+- One kind has another form: the ID of a `changed_by_hand` (chapter 3.2). The database makes it, so its 26 characters are the first 26 hex characters of a random UUID, and hold no time. Example: `chg_7d3f0c2a9b6e4e51a8c40f6b2d`.
 
 ### 1.2 What never appears in a record
 
@@ -259,8 +260,9 @@ A question only puts its record into a buffer in memory. The command `send_recor
 
 p2p-m makes one record for each accepted change (FR-048).
 
-- "Accepted" means that a save put the change into a new root of the own part. A request that changes nothing has no record.
-- `metrics.changes` in the health check goes up by 1 for each such change, also for one that p2p-m completes later. p2p-m counts the different values of `id` in the `.open` file at the moment when it renames this file to `.ready` (3.5). Each change thus counts exactly one time, also if the save ended before the rename. The commands of the host run in another program, so they do not count.
+- "Accepted" means that the database has the change. A request that changes nothing has no record.
+- A change by hand also has a record. The tables make it themselves (`database.md`).
+- `metrics.changes` in the health check goes up by 1 for each change that this process of p2p-m saved. The commands of the host run in another program, and a change by hand does not go through p2p-m, so they do not count. A new series does not count either, because nobody asked for it.
 
 ### 3.1 Fields
 
@@ -269,10 +271,11 @@ p2p-m makes one record for each accepted change (FR-048).
 | `kind` | text | See 3.2. | always |
 | `id` | text | ID of the change. All parts of one change have the same. | always |
 | `part`, `parts` | number | This is line `part` of `parts`. Both count from 1. | only if a change needs more than one line |
-| `time` | time | When the save applied the change. | always |
-| `credential` | text | `app_secret`, `data_pass`, `publish_pass`, `master_key`, `none` (creation of an app), or `host` (a command on the host) | always |
+| `time` | time | When p2p-m made the change, by the clock of the database. | always |
+| `credential` | text | `app_secret`, `data_pass`, `publish_pass`, `master_key`, `none` (creation of an app, or a new series that p2p-m begins by itself), `host` (a command on the host), or `database` (a change by hand) | always |
 | `by_app` | text | The app of the credential. | with `app_secret`, `data_pass`, `publish_pass` |
-| `bundle` | text | The number of the save that holds the change. A node with this number or a higher one in the same series has it. | always |
+| `database_user` | text | The user of the database that made the change. | with `database` |
+| `bundle` | text | The number of the change. A node with this number or a higher one in the same series has it. | always |
 | `app`, `lock`, `version`, `data_set`, `shared_policy` | text, `version` is a number | What the change was about. | see 3.2 |
 | `access` | text | `use`, `read`, `read_write`, or `owner` | see 3.2 |
 | `metadata_key` | text | Key of the pair of the metadata. | see 3.2 |
@@ -281,11 +284,12 @@ p2p-m makes one record for each accepted change (FR-048).
 | `shared_policies` | list of texts | Shared policies that went with a deleted app, sorted. | see 3.2 |
 | `replace_all` | boolean | The value of `replace_all` in the request. | see 3.2 |
 | `added`, `changed`, `removed` | list of keys | Keys of entries. Each key is a list of texts, as in the API. | see 3.2 |
-| `unsure` | boolean | Always `true`. p2p-m cannot say whether this change ever counted (3.5). | only then |
+| `table` | text | The table that was changed. | see 3.2 |
+| `operation` | text | `insert`, `update`, `delete`, or `truncate` | see 3.2 |
 
 ### 3.2 Kinds
 
-The column "Case" names the state codes with a record. "-" means a command on the host. All other cases of the same operation have no record.
+The column "Case" names the state codes with a record. "-" means that no request made the change. All other cases of the same operation have no record.
 
 | `kind` | Operation | Case | Own fields |
 |---|---|---|---|
@@ -307,13 +311,15 @@ The column "Case" names the state codes with a record. "-" means a command on th
 | `shared_policy_deleted` | `delete_shared_policy` | `000m-200-01` | `shared_policy` |
 | `installation_created` | `p2p-m init` | - | none |
 | `master_key_replaced` | `p2p-m master-key` | - | none |
-| `state_taken_over` | `p2p-m take-over` | - | none. `bundle` is the first number of the new series. Its count is the kept count plus 1, and not 1. |
-| `state_put_back` | `p2p-m put-back` | - | none. `bundle` as for `state_taken_over`. |
+| `series_started` | a bundle release or a cleaning that begins a new series (`storage-format.md`, section 8.8) | - | none. `bundle` is the first number of the new series. Its count is the count before it plus 1, and not 1. |
+| `changed_by_hand` | a statement of SQL that does not come from p2p-m | - | `table`, `operation` |
 
 - No record for `000c-200-0c`, `000f-200-02`, `000p-200-02`, `000j-200-02`, and for every operation that only reads.
-- A case in the table has no record either if the save changed nothing. Examples: the pair already has this text, the app repeats a request with the same access and reason, an owner sets the access that the app has while no request waits.
+- A case in the table has no record either if the request changed nothing. Examples: the pair already has this text, the app repeats a request with the same access and reason, an owner sets the access that the app has while no request waits.
 - The deletion of an app names no waiting requests. The deletion of a lock names only the lock.
-- Each example below stands for itself. In the last two, the command ran at 1797931274, which is the time in the record, and kept the state `1766390400-4714`.
+- `changed_by_hand` has one record for each statement and each table, also if the statement found no row. If a deletion takes rows of other tables along, each of these tables has one or more records too. All records of one transaction have the same `bundle`, and each one has its own `id`.
+- `changed_by_hand` never says which rows changed, and never holds a value or a key.
+- Each example below stands for itself. In the example of `series_started`, the new series began at 1797931274, which is the time in the record. The number before it was `1766390400-4714`.
 
 ```jsonl
 {"kind":"app_created","id":"chg_01maegsvspdnv8g7phcaq2xcam","time":"2026-12-22T09:20:00.310Z","credential":"none","bundle":"1766390400-4712","app":"app_k3v9q2m7"}
@@ -333,23 +339,22 @@ The column "Case" names the state codes with a record. "-" means a command on th
 {"kind":"shared_policy_deleted","id":"chg_01maegw3rq0000000000000003","time":"2026-12-22T09:21:14.007Z","credential":"master_key","bundle":"1766390400-4713","shared_policy":"policy_m4t8z1c6"}
 {"kind":"installation_created","id":"chg_01maegw3rq0000000000000004","time":"2026-12-22T09:21:14.007Z","credential":"host","bundle":"1797931274-1"}
 {"kind":"master_key_replaced","id":"chg_01maegw3rq0000000000000005","time":"2026-12-22T09:21:14.007Z","credential":"host","bundle":"1766390400-4714"}
-{"kind":"state_taken_over","id":"chg_01maegw3rq0000000000000006","time":"2026-12-22T09:21:14.007Z","credential":"host","bundle":"1797931274-4715"}
-{"kind":"state_put_back","id":"chg_01maegw3rq0000000000000007","time":"2026-12-22T09:21:14.007Z","credential":"host","bundle":"1797931274-4715"}
+{"kind":"series_started","id":"chg_01maegw3rq0000000000000006","time":"2026-12-22T09:21:14.007Z","credential":"none","bundle":"1797931274-4715"}
+{"kind":"changed_by_hand","id":"chg_7d3f0c2a9b6e4e51a8c40f6b2d","time":"2026-12-22T09:21:14.007Z","credential":"database","database_user":"anna","bundle":"1766390400-4715","table":"policy_data_entries","operation":"delete"}
 ```
 
 ### 3.3 `data_changed`
 
-Own fields: `lock`, `version`, `data_set`, `replace_all`, and then `added`, `changed`, and `removed`, each only if it has a key. The second-to-last example below has the field `unsure` of 3.5.
+Own fields: `lock`, `version`, `data_set`, `replace_all`, and then `added`, `changed`, and `removed`, each only if it has a key.
 
 - One line is about one version. A change over several versions (`all_versions`) has at least one line for each version where a key was added, changed, or removed. The lines follow the version number upwards.
-- If no key changed in any version, but the save stored the change, there is one line with the version from the request and without keys. Examples: `remove` named a key that no version had, or `replace_all` filled a data set with no entries.
+- If no key changed in any version, but p2p-m saved the change, there is one line with the version from the request and without keys. Examples: `remove` named a key that no version had, or `replace_all` filled a data set with no entries.
 - `added`: the key was not there before. `changed`: it was there with another value. `removed`: it is gone. An entry that is the same as before is in no list.
 - Keys are sorted part by part, bytewise.
 
 ```jsonl
 {"kind":"data_changed","id":"chg_01maegw3rq0000000000000008","part":1,"parts":2,"time":"2026-12-22T09:21:14.007Z","credential":"data_pass","by_app":"app_p6r2d9h4","bundle":"1766390400-4713","lock":"lock_b7x4t1n8","version":1,"data_set":"roles","replace_all":false,"removed":[["acme","43"]]}
 {"kind":"data_changed","id":"chg_01maegw3rq0000000000000008","part":2,"parts":2,"time":"2026-12-22T09:21:14.007Z","credential":"data_pass","by_app":"app_p6r2d9h4","bundle":"1766390400-4713","lock":"lock_b7x4t1n8","version":2,"data_set":"roles","replace_all":false,"added":[["acme","44"],["acme","45"]],"changed":[["acme","42"]],"removed":[["acme","43"]]}
-{"kind":"data_changed","id":"chg_01maegw3rq000000000000000a","time":"2026-12-22T09:21:14.007Z","credential":"master_key","bundle":"1766390400-4713","lock":"lock_b7x4t1n8","version":2,"data_set":"roles","replace_all":false,"removed":[["acme","46"]],"unsure":true}
 {"kind":"data_changed","id":"chg_01maegw3rq0000000000000009","time":"2026-12-22T09:21:14.007Z","credential":"data_pass","by_app":"app_p6r2d9h4","bundle":"1766390400-4713","lock":"lock_b7x4t1n8","version":2,"data_set":"roles","replace_all":false}
 ```
 
@@ -359,68 +364,33 @@ Own fields: `lock`, `version`, `data_set`, `replace_all`, and then `added`, `cha
 - Every line repeats all fields that are not lists.
 - A line that holds a list has at least one item. One key that is longer than 256 KiB alone makes a longer line. p2p-m cuts no key, because FR-048 wants every key.
 - p2p-m knows `parts` before it writes the first line.
-- The mark `"unsure":true` of section 3.5 comes later, so a line with it can be 14 bytes longer.
 
 ### 3.5 No change without a record
 
-p2p-m must not lose a record, so it writes the lines to its disk before the change. They are in `<data_folder>/log/`. One file holds the lines of all changes that one save puts into its root.
+p2p-m must not lose a record. The lines of a change are in the same transaction as the change, in the table `change_log`. So the database has both, or neither.
 
-File name: `<series>-<count with 20 digits>-<SHA-256 of the new root of the own part>.open` or `.ready`.
-Example: `1766390400-00000000000000004713-06e7f7e73fe3b3e06012edb2be2141e8e13ee1ba1b54dbe60ada2e5ab8fa64bb.ready`
-
-p2p-m creates the folder `log/` with the rights 0700, and each file with 0600.
-
-Sequence of a save for each root. It shows only the steps that matter for records. All new files that the roots name are already on the disk and in the storage before step 2 (`commands.md`, section 3.2, step 6).
-1. Build the root of the own part, and take its SHA-256.
-2. Write the `.open` file, sync it, and sync the folder.
-3. Write and sync `pending`.
-4. Put the root of the own part, and then the root of the bundle, into the storage.
-5. Write `root` in the data folder. Then rename `.open` to `.ready`, and sync the folder.
-6. Delete `pending`, and answer the requests.
-
-The lines are thus durably on the disk before the change counts. The save never sends them, and it never waits for the receiver.
-
-A root without a change has no `.open` file. Example: the root that p2p-m writes again after a new signing key.
-
-If step 2 or 3 fails, nothing was saved. The save deletes its own `pending` if it is there, or puts the old one back, syncs the folder, and then deletes its own `.open` file. The requests get 503 `not_ready`, and p2p-m is not ready (chapter 7.3). If the save cannot take `pending` back, the `.open` file stays, and the answer is 504 (`storage-format.md`, section 8.4).
-
-**Only the save itself and the first comparison after the start of p2p-m delete an `.open` file.** A command on the host counts as a save here. During a running save, an `.open` file without `pending` is right. p2p-m applies the rows with `pending` in the first comparison after its start, and in later work that has the turn (`storage-format.md`, section 8.1). `send_log` needs no turn. It touches only `.ready` files.
-
-| p2p-m finds | It does |
-|---|---|
-| A `.ready` file | `send_log` sends it, oldest name first, and deletes it after the receiver accepted all of it (3.6). |
-| An `.open` file at its start, and no `pending` with this SHA-256 | It deletes the file. The storage never got this root. |
-| An `.open` file, and `pending` has the same SHA-256 | It completes the change (FR-056) and goes on with step 5. The record keeps its `id` and its `time`. |
-| The same, but the storage has another state, so a person must decide | The file stays `.open` until `take-over` or `put-back` runs. See below. |
-| `pending`, and no `.open` file with its SHA-256 | It completes the change (FR-056) and goes on with step 5. There is no `.open` file to rename then. Either step 5 was done before, and writing the same `root` again changes nothing, or this root holds no change. |
-
-- A command on the host (`init`, `master-key`, `take-over`, `put-back`) takes the same six steps with its own root and its own record. It sends nothing. `send_log` sends the `.ready` file after the next start of `p2p-m serve`. This works for every form of `change_log`, and stdout of a command stays free for the master key.
-- `take-over` and `put-back` replace an old `pending`. They first copy the lines of its `.open` file into their own `.open` file, before their own record.
-  - If the root whose content the command keeps has the SHA-256 of the old `.open` file, the lines stay as they are.
-  - If not, each of these lines gets `"unsure":true` as its last field. The requests got `outcome_unknown`, so nobody knows more.
-  - The old `.open` file stays until step 5 of the command. If the command stops before and puts the old `pending` back, it does this first, and then deletes its own `.open` file.
-  - If the old `pending` is longer than 3 MiB or has a wrong form, the command does not know which `.open` file belongs to it. It then copies no lines, and the next start deletes this `.open` file. If `pending` counts as damaged for another reason (`storage-format.md`, section 8.2), the command copies its lines as above.
-  - The command puts the old `pending` back with the same bytes, also if it was damaged. Only one longer than 3 MiB does not come back.
-- If the save knows that the storage did not take the root of the own part (case "refused" in `storage-format.md`, section 8.4), it answers every request in it with 503. Before that, it deletes `pending`, syncs the folder, and only then deletes the `.open` file. In the other order, a crash in between leaves a `pending` that the next start completes without a record. If the save cannot take `pending` back, the `.open` file stays too, and the answer is 504.
-- After a 504, `pending` and the `.open` file both stay.
-- If both roots are saved, and only step 5 or the deletion of `pending` fails, the answer is a success (`storage-format.md`, section 8.1). `pending` stays, and `compare_state` finishes these steps later. The record is not lost.
-- The folder has no size limit of its own. If the disk is full, p2p-m accepts no change.
-- If the host is lost, the records that wait there are lost too. The changes themselves are in the storage (FR-049).
+- A change never sends its lines, and never waits for the receiver.
+- A number without a change has no record. Example: the number that p2p-m takes for a new signing key.
+- After a 504, nobody knows whether the database has the change. If it has the change, it has the record too.
+- `init` and `master-key` write their record in the same way. They send nothing. `send_log` sends it after that. This works for every form of `change_log`, and stdout of a command stays free for the master key.
+- For a change by hand, a trigger of the tables writes the line. A superuser of the database, or the owner of the tables, can switch it off (`database.md`).
+- The table has no size limit of its own. If the database has no room, p2p-m accepts no change.
+- After someone restores a backup of the database, the lines that waited at the time of the backup wait again. A receiver can thus get them two times.
 
 ### 3.6 Sending the log of changes
 
-The command `send_log` sends the `.ready` files to the place in the setting `change_log`. The scheduler calls it every second at `POST /v1/log/send` of the local port (FR-065). Nothing else writes to this place.
+The command `send_log` sends the lines of the table `change_log` to the place in the setting `change_log`. The scheduler of each p2p-m calls it every second at `POST /v1/log/send` of the local port (FR-065). Nothing else writes to this place.
 
-- The rules 1 to 6 of "Out of the buffer" in 2.5 hold here too, with the `.ready` files in place of the buffer. The statuses are the same. The rules 7 and 8 do not hold: p2p-m makes no last call when it stops, because the files stay on the disk. A call that runs at the stop begins no new batch.
-- It works only while p2p-m holds the lock on the data folder (`config.md`, section 8). Without the lock, the files can belong to another process. The call then sends nothing, and ends with 503.
-- It sends the files one after the other, oldest name first. A batch has lines of one file only. A single line over 4 MiB is a batch of its own.
-- p2p-m keeps in memory the name of the oldest file, and how many of its bytes the receiver has accepted. The next batch, also of a later call, begins there. When the receiver has accepted all of the file, the call deletes the file and syncs the folder.
-- If it cannot read or delete a file, the call ends with 503. If only the deletion failed, the next call does not send the file again. It only tries the deletion again.
+- The rules 1 to 6 of "Out of the buffer" in 2.5 hold here too, with the table in place of the buffer. The statuses are the same. The rules 7 and 8 do not hold: p2p-m makes no last call when it stops, because the lines stay in the database. A call that runs at the stop begins no new batch.
+- Only one call works at a time, for all p2p-m together. A call that finds another one at work ends at once with 200.
+- It sends the lines in the order of the changes. A single line over 4 MiB is a batch of its own.
+- It deletes the lines of a batch from the table after the receiver accepted the batch.
+- If it cannot read or delete lines, the call ends with 503.
 - It never gives up a line, and never counts a record as lost.
-- With the lock, it also works while p2p-m is not ready, because these changes are already saved.
-- After a crash or a restart, it sends a file again from its beginning. A receiver can thus get a line two times, and never zero times.
-- M9 (chapter 7.3) takes the age of a file from the field `time` of its first line. It needs no other clock, also after a restart. A file that cannot be read, or whose first line has no time, counts as very old, so M9 shows at once.
-- If someone deletes a `.ready` file that waits, the call ends with 503 and writes the line about a file of the log of changes (chapter 6.3). The next call goes on with the next file.
+- It also works while p2p-m is not ready, if the database answers.
+- If p2p-m ends between the answer of the receiver and the deletion, the next call sends the batch again. A receiver can thus get a line two times, and never zero times.
+- M9 (chapter 7.3) takes the age from the field `time` of the oldest line.
+- With several p2p-m, the place should be `stdout` or an HTTPS address. A file belongs to one host, so it holds only the lines that the p2p-m on this host sent.
 
 ## 4. Where records go
 
@@ -492,23 +462,22 @@ The first row that fits counts.
 
 | Time | p2p-d | p2p-m |
 |---|---|---|
-| At once | Decisions go on without a delay. Records wait in memory. Only the call of `send_records` waits for the receiver. | Changes go on. Records wait on the disk. Only the call of `send_log` waits for the receiver. |
-| Later | At 63 MiB, new records are lost and counted. | After 5 minutes, p2p-m is degraded. If the disk is full, it is not ready. |
+| At once | Decisions go on without a delay. Records wait in memory. Only the call of `send_records` waits for the receiver. | Changes go on. Records wait in the database. Only the call of `send_log` waits for the receiver. |
+| Later | At 63 MiB, new records are lost and counted. | After 5 minutes, p2p-m is degraded. If the database has no room, p2p-m accepts no change. |
 | The receiver is back | The oldest waiting record comes first. | The same. Nothing is missing. |
 
 ## 5. Stop and crash
 
 | Event | p2p-d | p2p-m |
 |---|---|---|
-| Ordinary stop (SIGTERM, SIGINT) | The program breaks off a call of `send_records` that runs, and the running questions end. Then it calls `send_records` once more (rules 7 and 8 in 2.5). `commands.md`, section 4, has the steps and their limits. What is left then is lost. The node writes the number into a log line, because nobody can read the health check any more. | The save that runs ends. A call of `send_log` that runs ends its try, for at most 5 seconds, and begins no new batch. Both together have 20 seconds. The rest waits on the disk. |
+| Ordinary stop (SIGTERM, SIGINT) | The program breaks off a call of `send_records` that runs, and the running questions end. Then it calls `send_records` once more (rules 7 and 8 in 2.5). `commands.md`, section 4, has the steps and their limits. What is left then is lost. The node writes the number into a log line, because nobody can read the health check any more. | The changes and the bundle release that run end. A call of `send_log` that runs ends its try, for at most 5 seconds, and begins no new batch. All together have 20 seconds. The rest waits in the database. |
 | A write to stdout or a file hangs | It cannot be stopped. It blocks one call of `send_records`, and no question (4.2). At a stop, the program gives it up when the time for the last call is over, and ends. | The same with `send_log`, but after its 5 seconds, and no change waits. |
-| The scheduler stops calling | Decisions go on. Records wait in memory, and are lost when the buffer is full. The node looks for no newer bundle. It is degraded after 60 seconds (D27). | Changes go on. Records wait on the disk. No file leaves the storage. The regular comparison comes only with a request: when the last one began more than two times `compare_interval` ago, the next request to the public port makes it (`storage-format.md`, section 8.5). Until then, a p2p-m that is not ready stays not ready. p2p-m has the text M20 after 60 seconds. |
+| The scheduler stops calling | Decisions go on. Records wait in memory, and are lost when the buffer is full. The node looks for no newer bundle. It is degraded after 60 seconds (D27). | Changes go on. If the schedulers of the other p2p-m still call, nothing else happens. If none does, records wait in the database, no file leaves the storage, and nodes get changes only after someone calls `POST /v1/bundle/release`. The bundle release is late after 31 seconds (M25). p2p-m has the text M20 after 60 seconds. |
 | A port stops working by itself | The program does the steps of an ordinary stop, with the same limits. A node thus sends its last records. Then it writes the log line "A port stopped by itself." as its last line, and ends with 1 (`commands.md`). | same |
 | Crash or power failure | Everything in memory is lost, usually the last second. Nobody counts it. | Nothing is lost. A line can come two times. |
-| A mistake in p2p: a panic in a request, outside of a policy run | The node cuts the connection without an answer, and goes on. It writes the log line "A mistake in p2p.", and a question counts in `refused`. There is no state code and no record, except for a record that the command had already offered (chapter 2). The guard then has no decision. | p2p-m cuts the connection without an answer, and goes on. It writes the same line, and the request counts in `metrics.refused`, except after its time ended (chapter 7.3). If the save already took the change of this request, the change keeps its record. |
-| The same in a request that leads a save, outside of the check of one single change | - | Only this request loses its connection. Every other request of this save gets 503 `not_ready` if the save has not begun to write `pending`, and 504 `outcome_unknown` after that. The next waiting work then gets the turn (`storage-format.md`, section 8.1). |
+| A mistake in p2p: a panic in a request, outside of a policy run | The node cuts the connection without an answer, and goes on. It writes the log line "A mistake in p2p.", and a question counts in `refused`. There is no state code and no record, except for a record that the command had already offered (chapter 2). The guard then has no decision. | p2p-m cuts the connection without an answer, and goes on. It writes the same line, and the request counts in `metrics.refused`, except after its time ended (chapter 7.3). If the database already has the change of this request, the change keeps its record. |
 | The same in an operation of the local port | The program cuts the connection, writes the same line, and goes on. Nothing counts. The next call works. | same |
-| The same in a call that the program makes itself, at its start or its stop | The program writes the same line, treats the call as failed, and goes on with its start or its stop. After the first `pull_bundle`, the scheduler's next call does the work again. | p2p-m makes no such call. |
+| The same in a call that the program makes itself, at its start or its stop | The program writes the same line, treats the call as failed, and goes on with its start or its stop. After the first `pull_bundle`, the scheduler's next call does the work again. | The same with the look at the storage before p2p-m opens its ports (`storage-format.md`, section 8.1). |
 | A panic while a policy runs | An ordinary refusal with `policy_failed`. | - |
 | A panic during the check of a policy file | A problem of this file (`policy-file.md`, section 11). The program goes on. | same |
 
@@ -538,7 +507,7 @@ A question whose answer never arrived can still have a record. An answer without
 1. Only the attributes in 6.3 are allowed. A test fails if the code uses another one.
 2. Every text goes through `credential.Hide` (1.3), and is then cut after 1,024 bytes, between two characters.
 3. No log line holds the text of an error from another package. The program turns an error into `cause`, which has one of these values: `timeout`, `no_connection`, `wrong_certificate`, `wrong_clock`, `http_status`, `disk_full`, `no_permission`, `not_found`, `io`, `wrong_form`, `wrong_signature`, `other`. Reason: errors of YAML, JSON, Starlark, and HTTP can hold values.
-4. No log line holds a header, a body, a query, a path of a request, a setting's value, a caller, a fact, a key, or an address of the storage or the receiver.
+4. No log line holds a header, a body, a query, a path of a request, a setting's value, a caller, a fact, a key, or an address of the storage, the database, or the receiver.
 5. The switches of the storage library that log requests stay off, also at `debug`.
 6. The errors of connections that the HTTP server reports by itself become one line at `debug` without their text: "A connection failed." with `count`, at most once each second. An error within the same second only raises `count` for the next line.
 7. Every goroutine catches a panic at its root. A goroutine that a request starts for a part of its work hands the panic to the request. The line "A mistake in p2p." names the Go type of the value and the stack, never the value. Chapter 5 says what happens then.
@@ -555,35 +524,35 @@ A question whose answer never arrived can still have a record. An answer without
 | ERROR | A port stopped by itself. | `address`. This is the last line. | both |
 | WARN | A problem began. | `problem` | both |
 | ERROR | A problem began. | `problem`, if the status is now `not_ready` | both |
-| INFO | A problem began. | `problem`, for M1 (section 7.3). Reason: it comes at every normal start | p2p-m |
 | INFO | A problem ended. | `problem` | both |
 | INFO | The node uses a new bundle. | `bundle`, `bytes`, `duration_us` | p2p-d |
 | WARN | A policy does not load. | `lock`, `version`, and `line`. `line` is the number in the first text of `snapshot.Refused.Problems` that begins with `Line `. Without such a text, it is left out | both |
 | WARN | The receiver of the records does not accept them. | `cause`, `status`, `waiting` | both |
 | WARN | The storage did not do what the program needs. | `storage`, `cause`, `status` | both |
-| WARN | A file of the log of changes cannot be read or deleted. | `cause` | p2p-m |
+| WARN | The database did not do what the program needs. | `cause`, `sqlstate` | p2p-m |
 | WARN | The cleaning of a storage failed. | `storage`, `cause` | p2p-m |
 | WARN | Records are lost. | `lost` since the last such line, at most one line in 10 seconds. The last call before the end does not wait for this time | p2p-d |
 | INFO | The receiver of the records accepts them again. | `lost` or `waiting` | both |
 | INFO | A file with a secret was read again. | `setting` | both |
 | INFO | The storage has a new state. | `bundle`, `changes`, `duration_us` | p2p-m |
-| WARN | An unfinished change was completed. | `bundle`, `changes` | p2p-m |
 | ERROR | A mistake in p2p. | `type`, `stack` | both |
 | DEBUG | A request ended. | `operation`, `state`, `duration_us` | both |
 | DEBUG | A connection failed. | `count` | both |
 | DEBUG | A look for a newer bundle ended. | `status`, `duration_us` | p2p-d |
 
 - A refused start is not a line of this kind. It is plain text on stderr (`config.md`, section 9, and `commands.md`).
-- `problem` is the exact text from chapter 7. A text in the health check always has a line at its begin and at its end. The program compares the texts with those of the last time at each health check, after each operation of the local port, after each comparison that a request to p2p-m began (`storage-format.md`, section 8.5), after each load, and after each save.
+- `problem` is the exact text from chapter 7. A text in the health check always has a line at its begin and at its end. The program compares the texts with those of the last time at each health check and after each operation of the local port. p2p-d also does it after each load and after each save, and p2p-m after each bundle release that a request to it began (`storage-format.md`, section 8.1).
 - If one problem ended and another one began since the last comparison, the line about the end comes first. A comparison never writes a line about a problem that a later comparison already reported.
 - `status` is the HTTP status of the storage or the receiver. Without an answer, such as after a timeout, it is left out.
-- `waiting` is the number of lines that the receiver has not accepted. For p2p-m, these are the lines in all `.ready` files.
+- `waiting` is the number of lines that the receiver has not accepted. For p2p-m, these are the lines in the table `change_log`.
 - `lost` in "The program stops." is the number of lines that still waited after the last call of `send_records`. In "The receiver of the records accepts them again.", it is the number of records lost since the receiver stopped accepting them.
-- "The receiver does not accept" comes at the first failed try, and at most once every minute, also if the receiver came back in between. "The receiver accepts again" comes only after such a line. The line about a file of the log of changes follows the same rule.
+- "The receiver does not accept" comes at the first failed try, and at most once every minute, also if the receiver came back in between. "The receiver accepts again" comes only after such a line.
 - "Records are lost" comes from `send_records`, also from a call that finds another one at work. It thus also comes while a call hangs.
 - `setting` is the name of a setting, such as `bundle.credentials_file`.
-- `storage` is `bundle` or `own_part`. A call of `clean_storage` writes its line one time for each storage in which a list, a deletion, or the upload of a missing file failed.
-- "The storage did not do what the program needs" says why D6, D7, D8, D14, M3, M4, or M21 is there. It comes when a look, a comparison, or a save fails because of the storage, and at most once every minute for each storage. `cause` and `status` are those of the request that ended it. The cause `wrong_clock` means that the storage refused the time of the request. The clock of the host is then wrong by many minutes, and the key can be right. The program uses the time of the storage for its next requests, so the problem can end by itself although the clock is still wrong. The cause `wrong_form` means that a file had wrong bytes, or that the answer for the root had no `ETag`. `other` means that the program had no usable key.
+- `storage` is `bundle`. A call of `clean_storage` writes its line one time if a list or a deletion failed.
+- "The database did not do what the program needs" says why M23 is there, or why a request got 503 or 504 because of the database. It comes at most once every minute. `sqlstate` is the code of five characters that Postgres gives. Without an answer of Postgres, it is left out. The line never holds the text of Postgres, because this text can hold keys and values of entries.
+- `changes` in "The storage has a new state." is the number of changes that this bundle release brought.
+- "The storage did not do what the program needs" says why D6, D7, D8, D14, M3, or M4 is there. It comes when a look or a bundle release fails because of the storage, and at most once every minute for each storage. `cause` and `status` are those of the request that ended it. The cause `wrong_clock` means that the storage refused the time of the request. The clock of the host is then wrong by many minutes, and the key can be right. The program uses the time of the storage for its next requests, so the problem can end by itself although the clock is still wrong. The cause `wrong_form` means that a file had wrong bytes, or that the answer for the root had no `ETag`. `other` means that the program had no usable key.
 - "A request ended" has no `state` if the answer has no state code: `GET /health`, an unknown path or method, a request that a mistake in p2p ended, and a request of p2p-m that got no answer, because its time ended. A request whose client went away can have a `state`, because the HTTP library does not tell p2p-m about it. `operation` is left out for an unknown path or method.
 
 In each program, one place in the code holds all of this. It knows every line and every attribute of the table.
@@ -599,7 +568,7 @@ In each program, one place in the code holds all of this. It knows every line an
 - A problem ends by itself when its reason ends. Nobody confirms it.
 - The answer names no app, no lock, no caller, no path, and no place in the storage (FR-055).
 - Times are RFC 3339 in UTC with whole seconds. Example: `2026-12-22T09:00:00Z`.
-- The program answers `/health` as soon as it listens, also before it has a bundle or has compared its state. The public port and the local port give the same answer.
+- The program answers `/health` as soon as it listens, also before it has a bundle. The public port and the local port give the same answer.
 - A text that depends on the time is judged at each health check. It thus appears and ends also if the scheduler is silent.
 
 ### 7.2 p2p-d
@@ -656,7 +625,7 @@ In each program, one place in the code holds all of this. It knows every line an
 
 - A node that starts while D6, D7, or D8 applies, and has a saved bundle, is degraded and answers.
 - D2 and D3 apply with D7 to D14, if one of them is the reason. D2 and D3 then come first.
-- D11 or D12 while p2p-m is healthy: someone restored the storage and p2p-m from a backup. A person then stops p2p-m, and runs `take-over` or `put-back` (`commands.md`, section 3.6). Without this, the text ends after some changes, but apps and access that someone removed since the backup work again.
+- D11 or D12 while p2p-m is healthy: someone restored the storage and the database of p2p-m from a backup. A person then deletes the object `root` in the storage, and p2p-m begins a new series (`storage-format.md`, section 8.5). Without this, the text ends after some changes. Apps and access that someone removed since the backup work again in both cases, until someone removes them again.
 - D15 counts versions, not policies. Two (2) versions with the same file count two (2) times.
 - Without storage, D6 to D14, D23, and D28 never apply. D27 applies on every node.
 - No text exists for lost records or for a receiver that stopped. `records_lost` shows it (chapter 2.6).
@@ -690,54 +659,51 @@ In each program, one place in the code holds all of this. It knows every line an
 
 ### 7.3 p2p-m
 
-**Fields.** With `healthy` and `degraded`, every field is there. With `not_ready`, only `status` and `problems` are there, because p2p-m cannot vouch for the rest.
+**Fields.** With `healthy` and `degraded`, every field is there, except where the table says something else. With `not_ready`, only `status` and `problems` are there, because p2p-m cannot vouch for the rest. With several p2p-m, `started_at`, `metrics.changes`, `metrics.refused`, and the certificate belong to the p2p-m that answers.
 
 | Field | Value |
 |---|---|
-| `bundle` | The number in the root of the bundle that p2p-m last wrote or compared. |
-| `storage_last_written_at` | The time in this root. It is also right after a restart. |
+| `bundle` | The number of the newest change. p2p-m reads it from the database for each answer. A node with this number or a higher one has every change until now. |
+| `storage_last_written_at` | The time in the newest bundle that p2p-m made (`saved_at` of the root in the database). It is the same in every p2p-m, and also right after a restart. It is missing before the first bundle release of a series. |
 | `certificate_expires_at` | The end of the certificate that p2p-m uses now. |
 | `metrics.apps`, `metrics.locks` | All of them, also locks without a policy or an owner. |
-| `metrics.bundle_bytes` | Size of the root of the bundle and of every file under it, each file once. The limit for the whole bundle uses the same number (FR-030). |
+| `metrics.bundle_bytes` | Size of the root of the bundle and of every file under it, each file once. For changes that no bundle release has brought yet, p2p-m adds an estimate. The limit for the whole bundle uses the same number (FR-030). |
 | `metrics.changes` | Chapter 3. |
 | `metrics.refused` | Requests that got an error, except `outcome_unknown`, and requests that a mistake in p2p ended (chapter 5). Each request counts at most one time. `GET /health`, an unknown path or method, a request that gets a plain 400, 408, or 431, an operation of the local port, and a request that got no answer or a late one, because its time ended, do not count. A mistake in p2p after this time does not count either. A request whose client went away can count, because the HTTP library does not tell p2p-m about it. |
 
-**Texts with the status `not_ready`.** p2p-m refuses every request (FR-056).
+**Texts with the status `not_ready`.** p2p-m refuses every request.
 
 | # | Text | Appears | Ends |
 |---|---|---|---|
-| M1 | `p2p-m is starting, and compares its state with the storage.` | From the start to the end of the first comparison. | with the comparison |
-| M2 | `There is no installation yet. Run p2p-m init on the host.` | p2p-m and both places in the storage are empty. | after `init` |
-| M3 | `p2p-m cannot reach the storage.` | The last comparison, or a save whose end is not known, got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket. After a save that surely changed nothing, M21 stands here alone. | The next comparison finds the same state. |
-| M4 | `The storage refuses the key of p2p-m.` | It got 401 or 403, or the host could not get its own access to the storage. Or p2p-m had no usable key for one of the two places since its start. It then sends no request to this place, and M13 or M14 applies too. | same |
-| M5 | `p2p-m completes an unfinished change.` | `pending` is there, and nobody else changed the storage. | The change is complete. |
-| M6 | `The signature in the storage is wrong. Check own_part and check_keys in the config file, or run p2p-m put-back on the host.` | No check key fits the root of the own part. The usual reason after a change of the settings: `own_part` names the place of another installation, and each installation has its own signing key. If the copy on the host has the same signature, `put-back` refuses it, too. The old key is then missing in `check_keys`. | after the command, or with the right `check_keys` |
-| M7 | `The copy of p2p-m and the storage differ. Run p2p-m take-over or p2p-m put-back on the host.` | Every other difference, also if only one of the two is there, or if the root of the bundle does not fit the own part. | after a command, or if both are the same again |
-| M7a | `The stored state comes from a newer release. Update p2p-m.` | The own part in the storage, the copy on the host, or `pending` has a right signature and a higher `format` than this release knows (row 10 in `storage-format.md`, section 8.5). It comes before M5, M6, and M7. No command helps. | after the update |
-| M8 | `p2p-m cannot write to its data folder.` | Writing a part, `pending`, or a file of the log failed, for example because the disk is full. Or p2p-m could not read its root or `pending` there. Or the small test write of the first comparison after the start failed, or another process holds the lock on the data folder (`config.md`, section 8). p2p-m tries again at the times below. `clean_storage` cleans the disk also while p2p-m is not ready, and then tries again, but only if the comparison finds the same state and `pending` is not there (`storage-format.md`, section 8.7). | A write works, and p2p-m holds the lock. |
+| M23 | `p2p-m cannot use its database.` | The read of this health check failed, for whatever reason. Examples: no answer, a wrong password, a wrong certificate. The log says why (chapter 6.3). | The next read works. |
+| M7a | `The stored state comes from a newer release. Update p2p-m.` | The table `schema_migrations` has a number of the next hundred or a higher one (`database.md`, section 6). | after the update |
+| M2 | `There is no installation yet. Run p2p-m init on the host.` | The database has no installation. | after `init` |
+| M24 | `The storage has a bundle that this p2p-m did not make. If this p2p-m is a copy, stop it. If its state must count, first stop every other p2p-m, and then delete the object root in the storage. It goes on after one (1) minute.` | p2p-m stopped (`storage-format.md`, section 8.5). | The storage has the root of p2p-m again, or a new series began. |
+
+At most one of them applies. The first one that fits counts.
 
 **Texts with the status `degraded`.** p2p-m accepts changes.
 
 | # | Text | Appears | Ends |
 |---|---|---|---|
-| M9 | `Records of changes have waited for more than five (5) minutes.` | The oldest `.ready` file is older than that. | No file is that old. |
-| M10 | `p2p-m has not deleted old files from the storage for one (1) hour.` | A file that must go has waited for its deletion for more than one hour (FR-037, and `storage-format.md`, section 8.7). The health check finds this itself, from the state in memory. It does not depend on a call of `clean_storage`. | No file has waited that long. |
+| M3 | `p2p-m cannot reach the storage.` | The last bundle release of any p2p-m got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket. | The next bundle release works. |
+| M4 | `The storage refuses the key of p2p-m.` | It got 401 or 403, or the host could not get its own access to the storage. Or the p2p-m had no usable key since its start. It then sends no request, and M13 applies too. | same |
+| M25 | `The bundle release is late, so nodes may not have the last changes.` | The last time that the storage had everything, or took a new root, is more than 31 seconds ago. | A bundle release works. |
+| M26 | `p2p-m cannot release a bundle, because data does not fit its contract. The table bundle_release of the database names the place.` | An entry does not fit its contract, or a contract is no contract. Only a change by hand can cause this. The column `problem_detail` names the first place that p2p-m found, such as `Lock lock_b7x4t1n8, version 1, data set roles, key acme 42.` For a wrong contract it ends with the version or the data set. The key is masked (1.3), and cut after 64 characters. | Someone corrected it, and the next bundle release works. |
+| M9 | `Records of changes have waited for more than five (5) minutes.` | The oldest line in the table `change_log` is older than that. | No line is that old. |
+| M10 | `p2p-m has not deleted old files from the storage for one (1) hour.` | The last complete cleaning is more than one hour ago (FR-037, and `storage-format.md`, section 8.7). The health check reads this time from the database. It does not depend on a call of `clean_storage`. | A cleaning is complete. |
 | M11 | `The certificate of p2p-m has less than ten (10) percent of its lifetime left.` | as D21 | as D21 |
 | M12 | `The certificate of p2p-m has expired.` | as D22 | as D22 |
+| M27 | `p2p-m cannot use the file with the password of its database.` | same as M13 | same |
 | M13 | `p2p-m cannot use the file with the key for the bundle.` | as D23. p2p-m keeps the last key that worked. | as D23 |
-| M14 | `p2p-m cannot use the file with the key for its own part.` | same | same |
 | M15 | `p2p-m cannot use the files with its certificate.` | as D24 | as D24 |
 | M16 | `p2p-m cannot use the file with its signing key.` | as D23. p2p-m keeps the last key that worked. | as D23 |
 | M17 | `The new signing key does not belong to a key in check_keys.` | The file has a right key, but its public key is not in `check_keys`. | The file has a key that belongs to `check_keys`. |
 | M18 | `p2p-m cannot use the file with the token for its log of changes.` | as D26 | as D26 |
-| M19 | `p2p-m cannot load one (1) policy.` or `p2p-m cannot load <n> policies.` | A version in the bundle has no program in p2p-m, as in D15. p2p-m stops no change because of it (`storage-format.md`, section 8.1). Example: a version from another release, after `take-over`. p2p-m tries it again at its start and with each save. | All versions load, or the version is deleted. |
+| M19 | `p2p-m cannot load one (1) policy.` or `p2p-m cannot load <n> policies.` | The policy file of a stored version does not load, as in D15. p2p-m stops no change and no bundle release because of it (`storage-format.md`, section 8.2). Example: a version from another release, after an update of p2p-m. p2p-m tries every file again at the first new bundle after its start, and after a change by hand. | All versions load, or the version is deleted. |
 | M20 | `The scheduler no longer calls p2p-m.` | For sixty (60) seconds, nobody called an operation of the local port (FR-065). The time begins when p2p-m opens this port. `GET /health` does not count. | with the next call |
-| M21 | `The storage did not save the last change of p2p-m.` | The last save changed nothing, because the storage refused a file or the root of the own part, or did not answer. The files that p2p-m uploads before the save of a large change count too. Example: a key that can read, but not write. p2p-m tries to save each further change. | A save succeeds. |
-| M22 | `A save or a comparison has lasted more than thirty (30) seconds.` | The storage is slow, or a request hangs. Changes wait for their answer. | It ends. |
 
-At most one of M1 to M7a applies. The first one that fits counts, but M7a comes before M5, M6, and M7.
-
-**When p2p-m looks or tries again.** The scheduler calls the command `compare_state` every second, and the command decides what is due. It looks after each `compare_interval`, which is one (1) minute by default. It looks sooner after a save that left `pending`, after a look that could not read the storage (M3 and M4), and while it cannot write to its data folder (M8): after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval` (`storage-format.md`, sections 8.4 and 8.5). If nobody calls the command, the next request to the public port makes the comparison after two times `compare_interval` (`storage-format.md`, section 8.5). A person who runs a command stops `p2p-m serve` first.
+M3, M4, M25, M26, M9, M10, and M19 come from the database, so every p2p-m shows the same. The others belong to the p2p-m that answers.
 
 ```json
 {
@@ -753,7 +719,7 @@ At most one of M1 to M7a applies. The first one that fits counts, but M7a comes 
 ```json
 {
   "status": "not_ready",
-  "problems": ["p2p-m cannot reach the storage."]
+  "problems": ["p2p-m cannot use its database."]
 }
 ```
 
@@ -763,19 +729,19 @@ At most one of M1 to M7a applies. The first one that fits counts, but M7a comes 
 |---|---|
 | Every line in this document decodes strictly into its Go type and encodes to the same bytes. | chapters 1 to 3 |
 | Each of the 14 cases of `ask` gives exactly one record with the fields of 2.2. | FR-013 |
-| A stored state with a newer `format`, on each side alone and on both: M7a, no text of M5 to M7, and no name of a command. | chapter 7.3 |
+| A database with a number of the next hundred in `schema_migrations`: M7a. With a higher number of the same hundred: no M7a. | chapter 7.3 |
+| Changes by hand to each table: one number for each transaction, and records with the fields and the order of 3.1. | FR-048 |
 | A receiver that never answers: `Offer` returns at once, and offered = accepted + waiting + lost. | fault 11 of SC-002 |
 | A pipe that nobody reads: one call of `send_records` hangs, the next calls answer 200 at once, and questions get their answers in the usual time. The same with `send_log` and changes. | fault 11 of SC-002 |
 | 100,000 records of 297 bytes arrive in one second without a call of `send_records`. None is lost, and the next calls send all of them. | FR-013 |
 | A sync of the file in `change_log` fails: the next call writes the same lines again, and no line is missing. | chapter 4.2 |
-| p2p-m without the lock on its data folder: `send_log` sends and deletes nothing, and answers 503. | chapter 3.6 |
-| Both roots are saved, but the rename to `.ready` fails: after `compare_state` finished it, `metrics.changes` went up by exactly 1 for this change. | chapter 3 |
+| Several p2p-m call `send_log` at the same time: each line arrives, in the order of the changes, and without a crash exactly one time. | chapter 3.6 |
 | A stop while a write hangs: the program ends within its time limit, and names the lost records. | chapter 5 |
 | A stop while a try of `send_records` runs: the last call sends the records of this try again, and none is lost. | chapter 2.5 |
 | No call for 60 seconds: D27 or M20. The next call ends it. | chapter 7 |
 | A flood of wrong passes fills the buffer, and a dump still gets its record. | FR-014 |
 | The reader of stdout closes the pipe, and the node goes on. | SC-002 |
-| p2p-m is killed after each of the six steps in 3.5, and after each deletion when the storage refuses the root. After the start, every change in the storage has its record, and no record is about a change that got 503. | FR-048 |
+| p2p-m is killed at each step of a change and of `send_log`. After the start, every change in the database has its record, and no record is about a change that got 503. | FR-048 |
 | A pass as caller, as name of a fact, as key of an entry, and as key of metadata, in small and in capital letters, is masked in every record and log line at `debug`. | SC-008 |
 | A panic in a request of each program, before the command offers a record: no answer, one log line, `refused` goes up by 1, no record, and the next request works. | chapter 5 |
 | A receiver needs more than ten seconds for 4 MiB, but not for 64 KiB. The batches get smaller over several calls until it accepts them. | 4.4 |

@@ -1,6 +1,6 @@
 # Form of everything in the storage and on disks
 
-This document fixes every byte that p2p writes for itself: the bundle, the own part of p2p-m, the copy on its host, and the data folder of a node. The document of `GET /v1/bundle` and `PUT /v1/bundle` is not part of it, because `contracts/p2p-d.openapi.yml` fixes that one.
+This document fixes every byte that p2p writes into the storage and into the data folder of a node. It also fixes the numbers, the revisions, and the order of a bundle release. The state of p2p-m is in the tables of `database.sql`, and `database.md` explains them. The document of `GET /v1/bundle` and `PUT /v1/bundle` is not part of it, because `contracts/p2p-d.openapi.yml` fixes that one.
 
 Other documents own what they are named for: `config.md` the settings, `credentials.md` keys and digests, `commands.md` the words of the commands, `records.md` the log of changes and the health texts, `policy-file.md` policies, contracts, and numbers.
 
@@ -9,10 +9,10 @@ Two repositories hold the code. A node decides what a valid bundle is, so the sh
 | Belongs to | What | Sections |
 |---|---|---|
 | `p2p-d`, shared with p2p-m | Canonical JSON, the envelope with its signature, the payload and the shards of the bundle, policy files, contracts, parts and their cuts, the checks of the content, the document of a dump and a load (`contracts/p2p-d.openapi.yml`) | 2, 3.1, 3.2, 4, 5, 9.2, 11 |
-| `p2p-d` alone | The data folder of a node, the pull, the standalone node | 1.3, 9.1, 9.3, 10 |
-| `p2p-m` alone | The copy on its host, the own part, revisions, the save, the comparison, the removal of files | 1.2, 3.3, 6, 7, 8 |
+| `p2p-d` alone | The data folder of a node, the pull, the standalone node | 1.3, 1.4, 9.1, 9.3, 10 |
+| `p2p-m` alone | The way from the tables to the bundle, the numbers and revisions, the bundle release, the removal of files | 1.2, 3.3, 6, 7, 8 |
 
-Sections 1.1 and 1.4 hold for both programs. The client for the storage is shared code too.
+Section 1.1 holds for both programs. The client for the storage is shared code too.
 
 Words such as `not_ready`, `outcome_unknown`, and `outdated` are the names of causes in the API files (`x-causes`). An answer does not contain them. Its state code says the cause.
 
@@ -23,7 +23,9 @@ Words:
 - **Shard**: a file with the apps and locks whose ID falls into one (1) of 256 groups.
 - **Part**: a file with entries of one (1) data set.
 - **Reference**: `{"sha256":"<64 small hex>","size":<bytes>}`. It names a file.
-- **Count N**: the count of the save that makes the change.
+- **Number N of a change**: the count that the change gets (section 7.1).
+- **Bundle release**: it brings every change up to a number into the storage, as one (1) signed bundle (section 8).
+- **By hand**: with SQL, and not through p2p-m (`database.md`).
 
 All hashes, sizes, and signatures here are real. A program made them, and a second program in another language checked them against this text. The keys are for tests only.
 
@@ -31,42 +33,33 @@ All hashes, sizes, and signatures here are real. A program made them, and a seco
 
 ### 1.1 Storage
 
-p2p uses two buckets, one for the bundle and one for the own part (FR-049). `<folder>` is the setting `bundle.folder` or `own_part.folder`.
+p2p uses one (1) bucket, and only for the bundle (FR-049). `<folder>` is the setting `bundle.folder`.
 
-| Object | In | Written | Changed |
-|---|---|---|---|
-| `<folder>/root` | both buckets | by each save | replaced with a condition |
-| `<folder>/parts/<first two hex>/<sha256>` | both buckets | if a new root needs it | never |
-| `<folder>/probe/<16 characters>` | both buckets | only by `p2p-m init` (`commands.md`) | deleted at once |
+| Object | Written | Changed |
+|---|---|---|
+| `<folder>/root` | by each bundle release that has something new | replaced |
+| `<folder>/parts/<first two hex>/<sha256>` | if a new root needs it | never |
 
 Example: `dev/parts/01/0186f8005fce590dffd9c7b8f8670f56aca588c02d26717bd17a5821c1bca150`.
 
 - Shards, parts of data, policy files, and contracts all lie in `parts/`. The name does not say what a file is. The reference that leads to it says so.
-- p2p writes each object with one (1) PUT, never as a multipart upload. `Content-Type` is `application/octet-stream`. p2p sets no other metadata, and reads none except the `ETag` of a root.
-- p2p uses the `ETag` that the storage returns. It never computes one, and never writes one to a disk.
+- p2p writes each object with one (1) PUT, never as a multipart upload. `Content-Type` is `application/octet-stream`. p2p sets no other metadata. A node reads only the `ETag` of a root, and p2p-m reads only the age of a file (section 8.7).
+- A node uses the `ETag` that the storage returns. It never computes one, and never writes one to a disk.
+- No write has a condition. The storage must be able to read, write, delete, and list objects, and nothing more.
 - p2p does not compress files. The hash, the size, and the limits then all speak about the same bytes.
 
-The team must set up both buckets like this:
+The team must set up the bucket like this:
 
 | Rule | Reason |
 |---|---|
 | No versioning, no object lock, no retention | Deleted entries must be gone within one (1) hour (FR-037) |
 | No rule that deletes objects by age | Files of the newest root can be years old |
 | No cache and no custom domain with a cache in front | A node must see a new root at once |
-| The key of a node reads and lists only the bucket of the bundle | FR-049. Without the right to list, S3 answers 403 in place of 404 |
+| The key of a node can only read and list | FR-049. Without the right to list, S3 answers 403 in place of 404 |
 
 ### 1.2 Host of p2p-m
 
-```
-<data_folder>/lock                      empty, held with flock
-<data_folder>/root                      the root of the own part, byte for byte as in the storage
-<data_folder>/pending                   there only while a save runs (section 8.2)
-<data_folder>/parts/<2 hex>/<sha256>    all files that the root of the own part names
-<data_folder>/log/                      records.md
-<data_folder>/tmp/                      half-written files. Emptied at each start, after the lock is taken
-```
-
-The copy holds only the own part. p2p-m can make every file of the bundle from it (section 6.6).
+p2p-m keeps its whole state in its database, and nothing on the disk of its host. The only exception is a log of changes in a file, if `change_log` names one (`records.md`, section 4.1).
 
 ### 1.3 Data folder of a node
 
@@ -124,7 +117,7 @@ In Go, only `internal/common/strictjson` does this, with `github.com/go-json-exp
 
 - A list of things with an ID is sorted by this ID, bytewise. Each ID is there one (1) time. Versions are sorted by number.
 - An object is used as a map only where people choose the names: data sets and metadata.
-- A time is UTC with whole seconds: `2026-12-22T09:00:00Z`. Whoever puts a time into the state cuts it. The only exception is the mark of a removed key, which holds whole seconds since 1970.
+- A time is UTC with whole seconds: `2026-12-22T09:00:00Z`. Whoever puts a time into a file cuts it.
 - A field that a table here calls optional is left out if it does not apply. It is never `null` and never empty. Every other field is always there, also if it is `[]`, `{}`, `0`, or `false`.
 
 ### 2.3 Reading
@@ -132,7 +125,6 @@ In Go, only `internal/common/strictjson` does this, with `github.com/go-json-exp
 - A reader first checks the size, then the SHA-256, and only then reads the JSON. It stops a download that is longer than the size in the reference.
 - A root has a maximum of 1 MiB (1,048,576 bytes). A reader refuses a longer one.
 - A reader refuses unknown fields, repeated fields, and wrong types. A new field therefore needs a new format (section 11).
-- A reader does not check the limits for requests: the length of a name and of a description, and the number of metadata pairs. Reason: a later release can then change them without a new format.
 - A reader does **not** check whether the JSON is canonical, or where a data set is cut. It checks the order and the counts (section 9.2). Reason: a later release can then cut in another way without a new format.
 
 ## 3. Root
@@ -144,7 +136,7 @@ A root is a DSSE envelope, version 1.0.2, in canonical JSON:
 | Field | Type | Value |
 |---|---|---|
 | `payload` | text | The bytes of the payload in standard base64 with padding |
-| `payloadType` | text | `application/vnd.p2p.bundle.v1+json` or `application/vnd.p2p.state.v1+json` |
+| `payloadType` | text | `application/vnd.p2p.bundle.v1+json` |
 | `signatures` | list with exactly one (1) object | `keyid`: the SHA-256 of the 32 bytes of the public key, 64 small hex. `sig`: the 64 bytes of the Ed25519 signature in standard base64 with padding |
 
 The signature is over these bytes, where LEN is the number of bytes as a decimal number:
@@ -154,9 +146,8 @@ The signature is over these bytes, where LEN is the number of bytes as a decimal
 ```
 
 - A reader checks the signature over the decoded bytes of `payload`, before it parses them.
-  - One (1) exception: if the signature is wrong, `take-over` and `put-back` still read `installation` from the payload, and nothing else. They use it only to refuse the root of another installation (`commands.md`, section 3.6). A node never uses it.
 - It tries each key in `check_keys`. `keyid` helps only people. It decides nothing.
-- It accepts exactly one (1) `payloadType` for each place. The own part can thus never pass as a bundle, although one (1) key signs both.
+- It accepts exactly one (1) `payloadType` for each place.
 - Ed25519 gives the same signature for the same bytes. Equal payloads with an equal key are equal files.
 
 ### 3.2 Payload of the bundle
@@ -174,18 +165,10 @@ The number in the API is `<series>-<count>` without leading zeros. Example: `176
 
 The ID of an installation is `installation_` and 26 characters in the form that `records.md` gives for its IDs. `p2p-m init` makes it.
 
-### 3.3 Payload of the own part
+### 3.3 One number has one content
 
-It has the six (6) fields above and these:
-
-| Field | Type | Meaning |
-|---|---|---|
-| `bundle` | reference | SHA-256 and size of the complete root file of the bundle of the same save |
-| `master_key_digest` | text, 64 hex | `credentials.md` |
-| `revision_key` | text | 32 random bytes in standard base64. `p2p-m init` makes them. They never change (section 7.3) |
-
-- Both roots of a save have the same `installation`, `series`, `count`, `saved_at`, and `format`.
-- **Reason for `bundle`:** the two roots have separate signatures. Without this field, nobody would notice an older bundle under a newer own part.
+- p2p-m stores the complete root file in its database before it sends it (section 8.2). Every p2p-m and every new try then sends exactly these bytes.
+- Two (2) different roots with one (1) number thus never leave one database. Section 8.5 says what happens if two databases write to one storage.
 
 ### 3.4 Example
 
@@ -211,39 +194,15 @@ The root file, 30,494 bytes, SHA-256 `36a64ffc963870db4f637a173b35171563e8fc0de3
 {"payload":"eyJjb3VudCI6NDcxMSwiZm9ybWF0IjoxLCJpbnN0...N2YiLCJzaXplIjoyMn1dfQ==","payloadType":"application/vnd.p2p.bundle.v1+json","signatures":[{"keyid":"56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c","sig":"PC2nmeudhlQjbYGCIs04X2OWYCN0BbM+gOil/AQJPaNxNnEF7lfd/cOXx2Fo5vLSUmvPE7RjU/uwRfF81TbCDw=="}]}
 ```
 
-Payload of the own part of the same save, 22,929 bytes, SHA-256 `a50975d14bb1ee44abfc207d82c01197aa46cdcb67930824591be4caea9fddaf`:
-
-```
-{"bundle":{"sha256":"36a64ffc963870db4f637a173b35171563e8fc0de3ee2adf92cec24da2aca6ef","size":30494},"count":4711,"format":1,"installation":"installation_01maefycpv7q2m9x4t6b8n1c3d","master_key_digest":"367dabe26d536aa8a5cbd15ce4257f93c92d473b9c9745f98f4630dbf52fc361","revision_key":"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=","saved_at":"2026-12-22T09:00:00Z","series":1766390400,"shards":[<shard 0>,<shard 1>,...,<shard 255>]}
-```
-
-These shards are not empty. Every other one is `{"sha256":"bd44d4a9b2b14f9b14c394b9c2d87af2d9eae72956f0d7e410b33d0e80184e19","size":43}`:
-
-| Shard | Holds | Reference |
-|---|---|---|
-| 31 | `app_k3v9q2m7` | `{"sha256":"4e3a976922d899fe9481050e90a18a2235aafadfc3c2420e13c2a8a411444200","size":450}` |
-| 108 | `lock_b7x4t1n8` | `{"sha256":"300df33c2172b062fe11672db0b8e64bf3453c4ceb551068914c1d56d7809a4d","size":1769}` |
-| 109 | `app_w8d5r1z6` | `{"sha256":"5ff9cfdd06b30686f6e877177a27469f2dc43fc77605da37135146b251e01116","size":434}` |
-| 231 | `policy_m4t8z1c6` | `{"sha256":"aa9e73801c1aac8daaa3ce3f501634c5cc955839a45411637ca9c573d1348ffe","size":450}` |
-
-Section 6.1 has the content of the shards 31 and 109.
-
-The root file, 30,825 bytes, SHA-256 `393243c7f175787562bb1730d1dc48dd1c480fd6d3a3f032434c6956ffdc40d7`:
-
-```
-{"payload":"eyJidW5kbGUiOnsic2hhMjU2IjoiMzZhNjRmZmM5...NGUxOSIsInNpemUiOjQzfV19","payloadType":"application/vnd.p2p.state.v1+json","signatures":[{"keyid":"56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c","sig":"bApfILtwisfN0M3pWLqcCJckDYzM15ptkBsBwkfqP8EAgmfZPt13vZMRhZYFSZ/syYdsJKcpDRpRHjFzwlfVCA=="}]}
-```
-
 ## 4. Shard of the bundle
 
-**Number of the shard:** the first byte of the SHA-256 of the complete ID, as a number from 0 to 255. This applies to `app_`, `lock_`, and `policy_` IDs, in both parts.
+**Number of the shard:** the first byte of the SHA-256 of the complete ID, as a number from 0 to 255. This applies to `app_` and `lock_` IDs.
 
 | ID | SHA-256 begins with | Shard |
 |---|---|---|
 | `app_k3v9q2m7` | `1fa82519` | 31 |
 | `app_w8d5r1z6` | `6d08ba2b` | 109 |
 | `lock_b7x4t1n8` | `6cc7b0c4` | 108 |
-| `policy_m4t8z1c6` | `e766015e` | 231 |
 
 A shard has two (2) fields, `apps` and `locks`.
 
@@ -368,7 +327,7 @@ Values and marks have no influence. About one (1) of 1,024 keys is a cut key.
 | Someone removes a cut key that begins a part | The part joins the one before it |
 | A part before the change has 4,096 entries | All parts up to the next cut key |
 
-How to change a data set: take all parts from the last cut key at or before the first changed key up to the next cut key after the last changed key. If the first entry of these parts is a cut key that goes away, also take the parts back to the cut key before it. Change the entries, and cut again. A test compares the result with a cut of the complete data set. Both must be the same. In the own part, marks can make a save write one more part (section 6.5).
+How to change a data set: take all parts from the last cut key at or before the first changed key up to the next cut key after the last changed key. If the first entry of these parts is a cut key that goes away, also take the parts back to the cut key before it. Change the entries, and cut again. A test compares the result with a cut of the complete data set. Both must be the same.
 
 In a set of 1,000,000 entries, 300 random new keys changed one (1) part in 279 cases and two (2) parts in 21 cases.
 
@@ -395,157 +354,27 @@ Part 4 begins without a cut key, because part 3 is full.
 | New entry `["org_47","06673a"]` with the value `["viewer"]`. Part 3 is full, so its last entry moves on | `["org_47","02677"]`: 4,096 entries, `babb34078537...`<br>`["org_47","06773"]`: 2,195 entries, `b31efb6f7cd7...` | `["org_47","02677"]`: 4,096 entries, `de6e65581dfa...`<br>`["org_47","06772"]`: 2,196 entries, `001da3ce0c6e...` |
 | The cut key `["org_47","01524"]` goes. Parts 1 and 2 join | `["org_47","00000"]`: 1,524 entries, `badcfcc89a6a...`<br>`["org_47","01524"]`: 1,153 entries, `caf1b70faa3c...` | `["org_47","00000"]`: 2,676 entries, `fa206b3605fd...` |
 
-## 6. Own part of p2p-m
+## 6. From the tables to the bundle
 
-The own part has the same form with other shards. Shard `i` of the own part and shard `i` of the bundle hold the same apps and locks.
+The bundle is a pure function of the tables in `database.sql` at one (1) moment. A test makes it two (2) times and compares the bytes.
 
-A shard has three (3) fields: `apps`, `locks`, and `shared_policies`. An empty one is `{"apps":[],"locks":[],"shared_policies":[]}`.
-
-### 6.1 App
-
-| Field | Type | Meaning |
-|---|---|---|
-| `app` | text | ID |
-| `name` | text | |
-| `metadata` | object of texts | |
-| `secret_digest`, `app_pass_digest`, `data_pass_digest`, `publish_pass_digest` | text, 64 hex | `credentials.md` |
-
-A deleted app leaves nothing here, except its ID in `shared_by` of versions.
-
-`app_w8d5r1z6` in shard 109 has the name `a2`, the metadata `{}`, and the digests of vector 3 in `credentials.md`, section 11.
-
-Example, shard 31, 450 bytes, `parts/4e/4e3a976922d899fe9481050e90a18a2235aafadfc3c2420e13c2a8a411444200`:
-
-```json
-{"apps":[{"app":"app_k3v9q2m7","app_pass_digest":"a9c418b5e8549f053cea3d6e108ac1d950abd9f98b11903f6bd5930a569ac91f","data_pass_digest":"7c448dd25635a8b67a6ecad45e1647f61d3a23a829b5dad560f723f71015784c","metadata":{"team":"Billing"},"name":"a1","publish_pass_digest":"28795dfedd17bd0757b831310cce94f7acbdec8169b70e239dd8422d4d7e9858","secret_digest":"0deca3c57845012646af4be5b68f8b30410e022f1f69884ef2eb11bae0525805"}],"locks":[],"shared_policies":[]}
-```
-
-### 6.2 Lock
-
-| Field | Type | Meaning |
-|---|---|---|
-| `lock`, `name`, `description` | text | |
-| `metadata` | object of texts | |
-| `access` | list, sorted by `app` | Section 6.3 |
-| `current_version` | number, optional | As in the bundle |
-| `highest_version` | number | As in the bundle |
-| `next_version` | number, 1 or more | Number of the next version. Always higher than `highest_version` |
-| `data_sets` | object | From each name of a data set in any version to the count of its last change in any version (section 7) |
-| `versions` | list | Section 6.4 |
-
-- A publication gives the version the number `next_version`. Then `highest_version` is this number, and `next_version` is one (1) more.
-- The two (2) numbers are separate because of `take-over` and `put-back`. These can add one hundred (100) to `next_version`, although nobody ever had the numbers in between (FR-056).
-- The status of a lock and the facts of a version are not here. p2p-m computes them from `filled` and from the policy file.
-
-### 6.3 Access
-
-| Field | Type | Meaning |
-|---|---|---|
-| `app` | text | |
-| `access` | `none`, `use`, `read`, `read_write`, or `owner` | What the app can do now |
-| `request` | object, optional | `asks_for`, `asked_at`, and optionally `reason`. It is there while a request waits |
-
-An app with `none` and without `request` is not in the list. The counters that FR-045 needs are only in memory, because no request outlives a restart.
-
-### 6.4 Version
-
-| Field | Type | Meaning |
-|---|---|---|
-| `version`, `file`, `contract` | as in the bundle | |
-| `description` | text | |
-| `published_at` | time | |
-| `built_in` | text, optional | Such as `caller_listed/1` |
-| `shared_policy` | text, optional | ID, also after someone deleted it |
-| `shared_by` | text, optional | App that shared it. Left out if the master key shared it |
-| `data` | object | One (1) object for **every** data set in the contract |
-
-If `built_in` and `shared_policy` are both missing, the team sent its own file.
-
-Object of a data set:
-
-| Field | Type | Meaning |
-|---|---|---|
-| `filled` | true or false | FR-034 |
-| `all_changed` | number | Count of the last save that changed every key: the publication, or a `replace_all` |
-| `changed` | number | Count of the last save that changed anything in this data set of this version |
-| `forgotten` | number | Highest count of a mark that p2p-m dropped, or 0 |
-| `parts` | list | Section 6.5 |
-
-### 6.5 Part of the own part
-
-The entries and the cuts are the same as in the bundle. A part also holds what p2p-m needs to refuse old changes (FR-040):
-
-- **An entry** is `[key, value]`, or `[key, value, count]` if a single change touched it after the last `replace_all`. After a publication with `copy_data`, a count or a mark can be lower than `all_changed`. It then has no effect, and a reader accepts it.
-- **`removed`** is optional. It holds the marks of removed keys: `[key, count, seconds since 1970]`, sorted by key. No key is in both lists.
-- A mark lies in the last part whose `first` is not higher than its key. If every `first` is higher, it lies in part 1. This is true after every change. **A save therefore writes each part again whose list of marks changes**, also a part that section 5.4 does not take. The part of the bundle keeps its name if the entries stay the same.
-  - Reason: p2p-m looks for a mark only in this one (1) part. A mark in another part lets an old change in (FR-040).
-  - Example: part 1 begins with the cut key `m393`, and has a mark for `b`. The new key `c` makes a new part 1, and the mark for `b` moves into it. The old part 1 is now part 2, and is written without this mark.
-  - Example: part 1 has only the key `c`, and part 2 begins with the cut key `m393`. Someone removes `c`. The old part 2 is now part 1. It gets the new mark for `c`, and all marks of the old part 1.
-
-Item of the list of parts:
-
-| Field | Type | Meaning |
-|---|---|---|
-| `first`, `entries`, `sha256`, `size` | as in the bundle | They describe the part of the own part |
-| `bundle` | reference, optional | The part of the bundle with the same entries |
-
-Each part maps to exactly one (1) part of the bundle, with two (2) exceptions:
-
-| Case | Form |
+| Bundle | From the tables |
 |---|---|
-| Nobody has filled the data set, but someone put single entries into it | The parts have no `bundle`. The bundle leaves out the whole data set |
-| The data set has no entries, but it has marks | One (1) part with `"entries":0`, without `first` and `bundle`. If the data set is filled, the bundle has `[]` |
+| Root: `installation`, `series`, `count` | `id`, `series`, and `count` of `installation` |
+| App: `app`, `pass_digest` | `id` and `app_pass_digest` of `apps` |
+| Lock: `lock`, `current_version`, `highest_version` | `id`, `current_version`, and `highest_version` of `locks` |
+| `associations` | every `app_id` that `associations` has for the lock. A row in `association_requests` never counts |
+| Version: `version` | `version` of `policy_versions` |
+| `file`, and the policy file | `content` of the row in `policy_files` that `policy_sha256` names |
+| `contract`, and the contract | `contract` of `policy_versions`, in the form of section 5.2 |
+| `data` | every row of `policy_data` with `filled`. Without entries, the list of parts is `[]` |
+| Part | `key` and `value` of the rows in `policy_data_entries`, in the order of section 5.3 and with the cuts of section 5.4 |
 
-Example with one (1) changed entry, one (1) unchanged entry, and one (1) mark, 123 bytes, `parts/56/568876e62e394a401300066729bcc7ca42d7791ef53027f1b37d7bb1ba1d1fc4`:
-
-```json
-{"entries":[[["acme","42"],["billing-admin"],4711],[["acme","43"],["viewer"]]],"removed":[[["acme","44"],4702,1797929700]]}
-```
-
-Example of a data set that nobody has filled, 52 bytes, `parts/1b/1b3e66fe0653787de08a3ad729e63a98f71b5e788e8923654570c4e85291afe7`:
-
-```json
-{"entries":[[["acme","42"],["billing-admin"],4709]]}
-```
-
-Example, shard 108 with the lock, 1,769 bytes, `parts/30/300df33c2172b062fe11672db0b8e64bf3453c4ceb551068914c1d56d7809a4d`:
-
-```json
-{"apps":[],"locks":[{"access":[{"access":"owner","app":"app_k3v9q2m7"},{"access":"use","app":"app_w8d5r1z6","request":{"asked_at":"2026-12-22T08:50:00Z","asks_for":"read","reason":"Our report shows who can see bills."}}],"current_version":1,"data_sets":{"roles":4711},"description":"Opens the bills of an organization.","highest_version":2,"lock":"lock_b7x4t1n8","metadata":{"repository":"billing-web","team":"Billing"},"name":"Billing page","next_version":3,"versions":[{"contract":{"sha256":"feec98961a16696f18d1b94a02a5b6818fd233a90940590872fc68129047d2be","size":214},"data":{"roles":{"all_changed":4690,"changed":4711,"filled":true,"forgotten":0,"parts":[{"bundle":{"sha256":"4fd361ff837538402376da423b4736141fc644d25e0157cd55fd555815910b43","size":74},"entries":2,"first":["acme","42"],"sha256":"568876e62e394a401300066729bcc7ca42d7791ef53027f1b37d7bb1ba1d1fc4","size":123}]}},"description":"Lets a billing admin of the organization in. The caller is the customer number.","file":{"sha256":"0186f8005fce590dffd9c7b8f8670f56aca588c02d26717bd17a5821c1bca150","size":217},"published_at":"2026-12-22T08:30:00Z","version":1},{"contract":{"sha256":"feec98961a16696f18d1b94a02a5b6818fd233a90940590872fc68129047d2be","size":214},"data":{"roles":{"all_changed":4705,"changed":4709,"filled":false,"forgotten":0,"parts":[{"entries":1,"first":["acme","42"],"sha256":"1b3e66fe0653787de08a3ad729e63a98f71b5e788e8923654570c4e85291afe7","size":52}]}},"description":"Lets a billing admin of the organization in. The caller is the customer number.","file":{"sha256":"0186f8005fce590dffd9c7b8f8670f56aca588c02d26717bd17a5821c1bca150","size":217},"published_at":"2026-12-22T08:45:00Z","shared_by":"app_w8d5r1z6","shared_policy":"policy_m4t8z1c6","version":2}]}],"shared_policies":[]}
-```
-
-### 6.6 From the own part to the bundle
-
-The bundle is a pure function of the own part. A test makes it two (2) times and compares the bytes.
-
-| Bundle | From the own part |
-|---|---|
-| App: `app`, `pass_digest` | `app`, `app_pass_digest` |
-| Lock: `lock`, `current_version`, `highest_version` | the same |
-| `associations` | every `app` in `access` whose `access` is not `none` |
-| Version: `version`, `file`, `contract` | the same |
-| `data` | every data set with `"filled":true`. Each of its parts with one (1) entry or more gives `first`, `entries`, and the content of `bundle` |
-| Bytes of a part | `entries` without the counts, and without `removed` |
-| Policy file, contract | the same bytes under the same name |
-
-p2p-m checks that the bytes it makes have the SHA-256 in `bundle`.
-
-### 6.7 Shared policy
-
-| Field | Type | Meaning |
-|---|---|---|
-| `shared_policy`, `name`, `description` | text | |
-| `app` | text, optional | Left out if the master key shares it |
-| `shared_at` | time | |
-| `file`, `contract` | reference | |
-
-Shared policies are only in the own part. A node never sees them.
-
-Example, shard 231, 450 bytes, `parts/aa/aa9e73801c1aac8daaa3ce3f501634c5cc955839a45411637ca9c573d1348ffe`. Its `file` is the same as in both versions of the lock:
-
-```json
-{"apps":[],"locks":[],"shared_policies":[{"app":"app_w8d5r1z6","contract":{"sha256":"feec98961a16696f18d1b94a02a5b6818fd233a90940590872fc68129047d2be","size":214},"description":"Lets a billing admin of the organization in. The caller is the customer number.","file":{"sha256":"0186f8005fce590dffd9c7b8f8670f56aca588c02d26717bd17a5821c1bca150","size":217},"name":"Billing admins","shared_at":"2026-12-22T08:40:00Z","shared_policy":"policy_m4t8z1c6"}]}
-```
+- Everything else stays in the database: names, descriptions, metadata, waiting requests, shared policies, marks of removed keys, and all other digests (FR-019, FR-049). A node never sees it.
+- A data set that nobody has filled can have single entries. The bundle leaves out the whole data set.
+- p2p-m writes a contract and a value in canonical form (section 2.1). A space or another order of fields that a person wrote by hand thus changes nothing in the bundle.
+- `highest_version` and `next_version` of a lock are two (2) numbers. A publication gives the version the number `next_version`. Then `highest_version` is this number, and `next_version` is one (1) more. A new series adds one hundred (100) to `next_version`, although nobody ever had the numbers in between (section 8.8).
+- **A person can add a version with a number above `highest_version` by hand.** Then the highest number that exists counts as `highest_version`, and `next_version` is at least one (1) more. p2p-m does this each time it loads a lock, and each time it makes a bundle. So such a version does not stop the bundle release.
 
 ## 7. Numbers and revisions
 
@@ -554,30 +383,36 @@ Example, shard 231, 450 bytes, `parts/aa/aa9e73801c1aac8daaa3ce3f501634c5cc95583
 | Event | Series | Count |
 |---|---|---|
 | `init` | the time now in whole seconds since 1970 | 1 |
-| Each save, also one that changes only the own part | stays | plus 1 |
-| `take-over`, `put-back` | the higher one of the time now and every known series plus 1 | the kept count plus 1 |
+| Each change, also one that the bundle does not show, such as a pair of the metadata | stays | plus 1 |
+| Changes by hand | stays | plus 1 for each transaction |
+| A new signing key (section 8.9) | stays | plus 1 |
+| A new series (section 8.8) | the higher one of the time now and the series before it plus 1 | plus 1 |
 
 - **The count never starts again**, also not in a new series. Reason: entries note only the count of their change. After a restart at 1, old notes would look newer than new revisions.
 - Numbers compare by series first, then by count, as whole numbers.
-- Every save writes both roots, also if the bundle has the same shards as before. The health checks can then be compared (FR-055).
+- A refused request and a request that changes nothing use no number.
+- **A root has every change up to its number.** One (1) bundle release brings all waiting changes at once, also if the bundle then has the same shards as before. The health checks can then be compared (FR-055).
 
-### 7.2 What a change writes into the own part
+### 7.2 What a change writes into the tables
 
-| Change | Entry | Marks | `all_changed` | `changed` | `forgotten` | `filled` |
+N is the number of the change. A mark is a row in `removed_entries`. The first column of numbers is `changed` in `policy_data_entries`. The other four are columns of `policy_data`.
+
+| Change | `changed` of an entry | Marks | `all_changed` | `changed` | `forgotten` | `filled` |
 |---|---|---|---|---|---|---|
-| `put`, also with the same value | count N | the mark of this key goes | stays | N | stays | stays |
-| `remove`, also of a key that is not there | goes | new mark with N and the time | stays | N | stays | stays |
-| `replace_all` | all entries without a count | all marks go | N | N | 0 | `true` |
-| Publication without a copy | none | none | N | N | 0 | `false` |
-| Publication with `copy_data`, for each copied data set | the same list of parts as in the newest version | come along, and have no effect | N | N | 0 | `true` |
+| `put`, also with the same value | N | the mark of this key goes | stays | N | stays | stays |
+| `remove`, also of a key that is not there | the entry goes | new mark with N and the time | stays | N | stays | stays |
+| `replace_all` | has no effect | all marks go | N | N | 0 | `true` |
+| Publication without a copy | no entries | none | N | N | 0 | `false` |
+| Publication with `copy_data`, for each copied data set | the same entries as in the newest version. The number has no effect | have no effect | N | N | 0 | `true` |
 
-- Each of these changes also sets `data_sets[<name>]` of the lock to N. The deletion of a version does the same for each of its data sets that another version still has. A name that no version has goes away.
-- All changes of one (1) save have the same N. The leader of the save (section 8.1) applies them one after the other, and checks each against the result of those before it.
-- **Marks stay for thirty (30) days** (2,592,000 seconds), **but a part has a maximum of 4,096 marks, and of 256 KiB (262,144 bytes) of marks in canonical form.** When a save writes a part again for another reason, it first drops the marks that are older. If more are left than this maximum, it drops those with the lowest count, and among equal counts those whose key comes first, until the rest fits. It sets `forgotten` to the highest count among all dropped marks if that is higher. It never writes a part only to drop marks.
-  - The 262,144 bytes are the length of the canonical JSON of the complete list `removed`, with its brackets.
-  - The maximum holds for every part that a save writes, also for one that two (2) old parts became. A single mark that is larger goes away at once, and `forgotten` becomes its count.
+- "Has no effect" means that the number is not higher than `all_changed`. Statement 3 of section 7.3 then refuses every older revision before anyone looks at the key.
+- Each of these changes also sets `revision` to N, in every version of the lock that has a data set with this name. The deletion of a version does the same for each of its data sets that another version still has.
+- Each change has its own N. p2p-m makes the changes of all p2p-m one after the other, and checks each one against the result of those before it.
+- **Marks stay for thirty (30) days, but a data set of a version has a maximum of 100,000 marks.** `clean_storage` deletes the marks that are older (section 8.7). If more are left than this maximum, it deletes those with the lowest numbers, and among equal numbers those whose key comes first, until the rest fits. It sets `forgotten` to the highest number among all deleted marks if that is higher. This uses no number.
+  - Between two (2) cleanings, a data set can have more marks.
   - In the table above, "stays" in the column `forgotten` does not count for this.
-- Reason for the maximum: marks count in no limit, and every change of a part writes all its marks again. `forgotten` keeps the rule of FR-040: p2p-m then refuses an old revision for a key without an entry and without a mark, and the writer reads the revision again. A full part never refuses a removal. But statement 6 of section 7.3 holds for `remove` too, so a removal with an old revision can get `outdated` because of a higher `forgotten`.
+- Reason for the maximum: marks count in no limit. `forgotten` keeps the rule of FR-040: p2p-m then refuses an old revision for a key without an entry and without a mark, and the writer reads the revision again. Too many marks never refuse a removal. But statement 6 of section 7.3 holds for `remove` too, so a removal with an old revision can get `outdated` because of a higher `forgotten`.
+- **A change by hand writes none of these numbers and no mark.** If it touches `policy_versions`, `policy_data`, or `policy_data_entries`, its number goes into `changed_by_hand` of the installation. Statement 7 of section 7.3 then refuses every revision from before it.
 
 ### 7.3 Revision
 
@@ -586,10 +421,10 @@ A revision is `rev_` and 52 characters of base 32 (RFC 4648, small letters, no p
 | Bytes | Content |
 |---|---|
 | 0 to 7 | series, big-endian |
-| 8 to 15 | `data_sets[<name>]` of the lock, big-endian |
+| 8 to 15 | count, big-endian. It is the higher one of two (2) numbers: `revision` of the data set, and `changed_by_hand` of the installation |
 | 16 to 31 | the first 16 bytes of HMAC-SHA256 with `revision_key` over the canonical JSON of `["p2p revision v1", lock, data set, series, count]` |
 
-Example with the revision key of section 3.4, which has the bytes 64 to 95:
+`revision_key` has 32 random bytes. `p2p-m init` makes them, and they never change. Example with a key that has the bytes 64 to 95:
 
 ```
 input     ["p2p revision v1","lock_b7x4t1n8","roles",1766390400,4711]
@@ -602,300 +437,171 @@ p2p-m checks a change that names a revision with the count R, in this order. The
 2. Its series is not the series of now.
 3. In one (1) of the covered versions, `all_changed` is higher than R.
 4. It is a `replace_all`, and in one (1) of the covered versions `changed` is higher than R.
-5. It is a `replace_all`, one (1) of the covered versions is not filled, and `data_sets[<name>]` is higher than R.
-6. It is no `replace_all`, and for one (1) of its keys the last count is higher than R. The last count is that of the entry or of the mark. An entry without a count has 0. A key without an entry and without a mark has `forgotten`.
+5. It is a `replace_all`, one (1) of the covered versions is not filled, and `revision` of the data set is higher than R.
+6. It is no `replace_all`, and for one (1) of its keys the last number is higher than R. The last number is `changed` of the entry or of the mark. A key without an entry and without a mark has `forgotten`.
+7. `changed_by_hand` of the installation is higher than R.
 
-Example: a program read the revision with 4711. Someone else then removed `["acme","43"]` with the save 4712. The program sends `put` for this key. Its mark has 4712, so p2p-m refuses the change. A `put` for `["acme","50"]` works.
+Example: a program read the revision with 4711. Someone else then removed `["acme","43"]` with the change 4712. The program sends `put` for this key. Its mark has 4712, so p2p-m refuses the change. A `put` for `["acme","50"]` works.
 
-## 8. How p2p-m saves
+## 8. How p2p-m releases a bundle
 
-### 8.1 Steps of a save
+### 8.1 When p2p-m makes a bundle release
 
-**The first waiting request leads the save.** It takes all waiting changes, saves them together, and gives each request its result. Then the next waiting request leads the next save.
+**A change does not wait for the storage.** It is one (1) transaction in the database, and takes the next number first. All p2p-m make their changes one after the other. p2p-m answers a change as soon as the database has it (FR-049).
 
-- The first waiting request asks for the turn (below). When it gets the turn, it is the leader, and its own change belongs to the save.
-- From then on, it finishes the save, also if its client goes away or its time ends. The same holds for every other change that step 2 took: it goes on to its end.
-- A save has a maximum of five (5) minutes. After a signal to stop, it has fifteen (15) seconds more, so that the stop ends within its twenty (20) seconds (`commands.md`, section 3.3). What is not finished then stays in `pending`.
-- The leader answers after the save has ended, also after its own time ended. Every other request whose context ends while the save works on its change gets `outcome_unknown` at once. The save goes on.
-- A change that a rule refuses waits for the end of the save too. If p2p-m does not know how the save ended, this request also gets `outcome_unknown`. Reason: the refusal can rest on another change of the same save that perhaps does not count.
-- A request can end while no save has taken its change yet. The change then leaves the list, nothing is saved, and the answer is `not_ready`. If this request was the first one, the next waiting request takes its place.
+A bundle release then brings every change up to a number into the storage. Three (3) callers begin one:
 
-**Only one (1) of these runs at a time:** a save, a comparison of `compare_state` with what follows from it (section 8.5), or a batch of `clean_storage` (section 8.7). Each one asks for its turn, and gets it in the order of asking. This document calls this "the turn". Nothing else in `serve` writes a root, or deletes a file in the storage or in `<data_folder>/parts/`. Of each command, only one (1) call works at a time. A further call ends at once. A call whose client goes away works on to its end.
+| Caller | What it does |
+|---|---|
+| The scheduler, every second, at the local port of each p2p-m | It makes a bundle release if one is due. One is due if changes wait, or if the last look at the storage that found everything right is five (5) seconds old. If another call already works in this p2p-m, it ends at once with a success |
+| `POST /v1/bundle/release` | N is the number of the newest change when the call begins. If the storage has every change up to N, and the own signing key signed the root, the answer is 200 at once. Otherwise the call makes a bundle release itself, and answers when it is done. If another call already works, this one waits for a maximum of thirty (30) seconds |
+| `serve`, before it opens its ports | It only looks at the storage and judges what is there (section 8.5), for a maximum of five (5) seconds. Then it opens its ports in any case. Reason: a p2p-m with an older database from a backup would otherwise accept changes before anyone looked |
 
-**The turn always goes on to the next one, also after a mistake in p2p (a panic).** If a panic outside of the check of one (1) change stops the leader, every other request of this save gets `not_ready` if step 5 has not begun to write `pending`, and `outcome_unknown` after that. If `pending` is there, `compare_state` finishes the save. A panic inside the check of one (1) change goes up again in the goroutine of its own request, and the port cuts this connection.
+- **Only one (1) bundle release works at a time, for all p2p-m together.** It holds a lock on the row of the table `bundle_release`. If its p2p-m dies or hangs, the database gives the lock back after a maximum of fifteen (15) seconds, and any other p2p-m goes on.
+- One (1) call works for a maximum of five (5) minutes. It goes on to its end, also if its caller goes away.
+- When p2p-m stops, a bundle release that runs can end within the twenty (20) seconds of the stop (`commands.md`, section 3.3). If it is cut, nothing is lost (section 8.6).
+- `POST /v1/bundle/release` answers 503 `not_released` if its own try fails, or if the thirty (30) seconds are over. The changes stay in the database, and the next call of the scheduler tries again.
 
-A request with `replace_all` writes and uploads its parts before its save, without the turn, as below. A host command uses the same code while `serve` is stopped.
+### 8.2 Steps
 
-Steps:
+A bundle release first sends the newest root that the database already has. If changes still wait, it builds a new root, and then sends this one.
 
-1. **Compare** (section 8.5). If the result is not "same", refuse every waiting request with `not_ready`. Section 8.8 has the exceptions for the host commands.
-2. Take all waiting changes in their order, and check each one (FR-045). Build the new own part and the new bundle in memory. Load what changed with the code of a node. The leader reads the bytes of these files itself, and hands them to this code.
-   - **A version that this save adds and that does not load is left out.** Only the request that published it gets `not_ready`. p2p-m applies the other changes again without it, and saves them in the same save. If nothing is left, the save ends before step 3, and nothing has changed. Reason: otherwise one (1) team could stop the changes of all other teams.
-   - An older version that does not load stops nothing. p2p-m does the same as a node: it refuses only this version, keeps it in both parts, and shows it in its health check (M19 in `records.md`, section 7.3). Reason: otherwise one (1) bad version blocks every change after a `take-over` or a new release.
-3. Write the new files of the own part into `<data_folder>/parts/`.
-4. Upload the new files of both parts, sixty-four (64) at the same time (section 8.3). Step 3 leaves out a file that is there with the right SHA-256. Step 4 leaves out only what section 8.3 allows.
-5. Write the `.open` file of the log (`records.md`), and then `pending`.
-6. PUT the root of the own part, with the condition of section 8.4.
-7. PUT the root of the bundle, in the same way.
-8. Replace `<data_folder>/root`. Rename `.open` to `.ready`. Delete `pending`. Then delete the files in `<data_folder>/parts/` that the new root does not name, that no early upload protects, and that no running request still reads. The save does not wait for such a request. A later save or `clean_storage` deletes what stays (section 8.7).
-9. Answer all requests of this save.
+**Send**
 
-- **The change counts from step 6 on.** A failure before that has changed nothing, and the answer is `not_ready`.
-- **A `replace_all` uploads its parts before its turn.** The request itself cuts the entries, writes the parts of both places, puts those of the own part into `<data_folder>/parts/`, and uploads all of them as in section 8.3, sixty-four (64) at the same time. Only then does the request wait for a save. This is possible because these parts hold no count (section 7.2), so their names do not depend on the number of the save. Reason: the upload of a large data set then does not hold up the changes of other apps (SC-005).
-- **Every file of an early upload is protected**, also one that p2p-m does not have to upload because the last root names it. The protection begins before p2p-m looks whether the file is there, and it ends when the save of its change has ended, or the request has failed. If two (2) requests need the same file, it stays protected until both have ended.
-  - In this time, the file is on no waiting list of section 8.7. Neither step 8, nor the removal, nor the search deletes it, in both places and on the host.
-  - After that, the file goes onto the waiting list of each place where neither the root nor `pending` names it. The next cleaning of the disk deletes it on the host.
-  - If the DELETE of the same file is running, the early upload waits until it has ended. It then uploads the file like a new one. The same holds on the host: if a save or `clean_storage` is deleting the file there, the early upload waits, and then writes the file again.
-- If an early upload fails, the answer is 503 `not_ready`, and nothing has changed.
-- After step 7, the answer is a success, even if step 8 fails. p2p-m then is not ready until it can finish step 8.
-- **A save takes the signing key one (1) time, at its beginning, and signs both roots with it** (`config.md`, section 7). Reason: the file with the key can change during the save, and the two (2) roots would then have signatures of different keys.
-- **At most one (1) root for each second.** A save sends a root at least 1,000 ms after the storage answered the last PUT of the same object. Changes that arrive in the meantime go together into the next save. Reason: R2 allows one (1) write for each second to one object.
+1. Take the lock on `bundle_release`. If another p2p-m has it, end.
+2. Read the root of the storage. If this fails, note the problem, and end.
+3. Judge this root with section 8.5.
+4. If the storage must get the root of the database, send it (section 8.4). If this fails, note the problem, and end.
+5. Note that the storage has every change up to the number of this root (`released`), and that no problem is there. If p2p-m just sent the root, or if no change waits, also note the time (`done_at`).
 
-### 8.2 `pending`
+**Build**
 
-`pending` is canonical JSON with three (3) fields:
+1. Take the lock again. End if another p2p-m has it, if another root came into the database since "Send", or if p2p-m stopped (section 8.5).
+2. Read the number N of the newest change and all tables at one (1) moment. Make the 256 shards from them (section 6). Check each changed shard and its files with the code of a node (section 9.2).
+3. Upload every file that the new root names and the old one does not (section 8.3). If the database has no old root, or if the storage lost one of its shards, upload every file.
+4. Sign the new root with the number N, and store its bytes in the database (`root` and `built`).
 
-| Field | Type | Meaning |
-|---|---|---|
-| `own` | text | The complete new root file of the own part, in standard base64 |
-| `bundle` | text | The complete new root file of the bundle, in standard base64 |
-| `before` | object with `own` and `bundle` | SHA-256 of the root file that p2p-m saw in the storage, or the text `missing` |
-
-`pending` comes after the uploads. Whoever completes the save later only has to write two (2) roots. It has no signature of its own, because both roots inside have one.
-
-The form of `pending` never changes, and only the roots inside have a `format`. Reason: a release would otherwise take the `pending` of a newer release for a damaged file. A `pending` that is there, but damaged, or longer than 3 MiB (3,145,728 bytes), counts as row 7 of section 8.5: a person decides. It also counts as damaged if the signature of its own part fits no key in `check_keys`, or if this own part does not name the SHA-256 and the size of its bundle. A reader does not check whether `pending` is canonical (section 2.3).
-
-Example: the save after the one in section 3.4 removes `["acme","43"]`. Its number is `1766390400-4712`, its `saved_at` is `2026-12-22T09:05:00Z`, and the new mark has the time `1797930300`. 81,942 bytes, SHA-256 `2686e6db5da9b21e9c6d0014814035f8954adcb865b280b0ba970c665e1e0d8b`:
-
-```
-{"before":{"bundle":"36a64ffc963870db4f637a173b35171563e8fc0de3ee2adf92cec24da2aca6ef","own":"393243c7f175787562bb1730d1dc48dd1c480fd6d3a3f032434c6956ffdc40d7"},"bundle":"eyJwYXlsb2FkIjoiZXlKamIzVnVkQ0k2TkRjeE1p...OW54QWhsazZCQ2c9PSJ9XX0=","own":"eyJwYXlsb2FkIjoiZXlKaWRXNWtiR1VpT25zaWMy...QUhIZDJZSWFicUF3PT0ifV19"}
-```
-
-This save writes six (6) objects:
-
-| Object | Place | Size | SHA-256 |
-|---|---|---|---|
-| part | own part | 128 | `a14269eb3571625df247de2a5cf4931f8aee9899f0ebe98d72407550080f0843` |
-| shard 108 | own part | 1,769 | `fa0293786c156e14f60fd2337e5074172c009034e6c6e472b4958dd73d27c142` |
-| root | own part | 30,825 | `b48bdbedc57f9672c06ece7b13918e9d5f60352d804be515c8bd668f2ecfd465` |
-| part | bundle | 47 | `fe541f43c27008e8a1145b4a8a90c5c88bec16b3104d48f46739329c2cd1f42d` |
-| shard 108 | bundle | 717 | `2a03ff59105df657098a6b2c703de380b40d61bddf2d840182e5c791a6fdb615` |
-| root | bundle | 30,494 | `68ab72e8c29e7e4c6e4647553223681146976fd38c78f4339db4731edc9cba11` |
+- **From step 4 on, the number N has its content for ever** (section 3.3). The storage gets the root only after that.
+- The problem of a stop (section 8.5) stays, also if step 2 of "Send" fails. The problem `wrong_content` stays until "Build" makes a new root.
+- **A version whose policy does not load stops nothing.** Only this version is refused on the nodes (FR-052). p2p-m loads every policy at the first build of a process and after a change by hand, and shows in its health check how many do not load (M19 in `records.md`, section 7.3).
+- **An entry that does not fit its contract, or a contract that is no contract, stops the bundle release.** Only a change by hand can bring one, because p2p-m checks every request. p2p-m notes the lock, the version, the data set, and the key in `problem_detail` of the table `bundle_release`. The health check only says that there is such a place (M26 in `records.md`, section 7.3). p2p-m still accepts changes, but no node gets any of them until someone corrects the entry or the contract. The next bundle release then brings everything.
+- A bundle that a node refuses as a whole (section 9.2) never leaves p2p-m. The health check then says that the bundle release is late (M25).
+- Each new root also gives the exact size of the bundle, with each file one (1) time. p2p-m writes it into `bundle_bytes`, and the limit on the whole bundle uses it (FR-030). Until then, p2p-m adds an estimate for each change.
 
 ### 8.3 Upload of a file
 
-This section holds for a save of `serve`, for an early upload, and for the host commands. "Ends the save" means for an early upload that the request ends, with the same answer.
-
-PUT with `If-None-Match: *`, and a maximum of sixty (60) seconds for each request.
+PUT without a condition, sixty-four (64) files at the same time.
 
 | Answer | Meaning | What p2p-m does |
 |---|---|---|
 | 200 | Written | Goes on |
-| 412 | An object with this name is there | Reads it. If the SHA-256 is right, goes on. If not, writes it again with `If-Match` and the `ETag` that it just read |
 | 429 | Too many requests | Waits one (1) second, and sends it again |
-| 401, 403 | The key does not work | Ends the save with `not_ready` |
-| 404 with the code `NoSuchKey`, after a PUT with `If-Match` | The object is gone | Sends the first PUT again |
-| Every other answer, such as 400, 301, or 404 with another code | The storage refuses the request | Ends the save with `not_ready` |
-| 409, 5xx, 201 to 299, timeout, no connection | Unclear | Waits, and sends it again. The four (4) pauses are 100, 200, 400, and 800 ms. A 412 is then handled as above, so this is safe |
+| 401, 403 | The key does not work | Ends the bundle release with the problem `key_refused` |
+| 409, 5xx, 201 to 299, timeout, no connection | Unclear | Waits, and sends it again. The four (4) pauses are 100, 200, 400, and 800 ms |
+| Every other answer, such as 400, 301, or 404 | The storage refuses the request | Ends the bundle release with the problem `no_answer` |
 
-After five (5) sends of one (1) file without success, the save ends with `not_ready`. Every PUT counts, also the one with `If-Match`. A read after 412 does not count. If this read fails or finds nothing, p2p-m sends the first PUT again.
+- After five (5) sends of one (1) file without success, the bundle release ends with the problem `no_answer`.
+- p2p-m never reads a file back. Reason: the name proves the content, so a second PUT writes the same bytes.
 
-**p2p-m leaves out an upload only if it knows that the file is in this place.** It looks at each of the two (2) places alone. It knows this in two (2) cases:
-
-1. The last root of this place names the file.
-2. An early upload brought the file to this place with success, and still protects it. While another request is still uploading the file, p2p-m does not count on that, and sends the file itself.
-
-- A file that waits for deletion (section 8.7) is uploaded like a new one. Reason: the waiting list can hold a file whose upload failed, or that is already gone. If the file is there, the answer is 412, and this costs only requests.
-- Example: only the own part names the file of a shared policy, so its first use in a lock uploads the file into the bundle.
-- Section 8.8 has the exceptions for the host commands.
-
-### 8.4 PUT of a root
-
-This section holds for a save of `serve`, for `compare_state` when it goes on with a save, and for the host commands. Only the later tries at its end belong to `serve` alone.
-
-- The condition is `If-Match` with the `ETag` from the last GET or PUT of this object. If the object was missing, it is `If-None-Match: *`.
-- The timeout is five (5) seconds. The retries of the SDK are off (`aws.NopRetryer`).
-- A save sends each root a maximum of three (3) times. Every send counts, also one that got 429. If the storage refuses a new key, and the client sends the request again with the last key that worked (`config.md`, section 7), both together are one (1) send.
-- **"Refused" applies only if no send of this root ever had an unclear answer.** After one (1) unclear answer (409, 5xx, 201 to 299, 200 without an `ETag`, timeout, broken connection), every end without success is the case "unclear". Reason: the first PUT can still arrive after a later one got 403.
-
-| Answer | Meaning | What the save does |
-|---|---|---|
-| 200 with an `ETag` | Saved | Keeps the new `ETag`, and goes on |
-| 400, 401, 403, 404 with another code, and every other answer that this table does not name, such as 301 | Refused. Nothing was written | Case "refused" |
-| 429 | Refused. R2 got two (2) writes in one second | Waits one (1) second, and sends it again. After the third send: case "refused" |
-| 412 | The condition is wrong, or an earlier send of the same bytes arrived after all | Reads the root |
-| 404 with the code `NoSuchKey` | S3: the root is gone | Reads the root |
-| 409 | Someone else writes at the same time | Reads the root |
-| 5xx, 201 to 299, 200 without an `ETag`, timeout, broken connection | Unclear | Reads the root |
-
-After "reads the root":
-
-| It finds | What the save does |
-|---|---|
-| Its own new bytes | Saved. Goes on |
-| The bytes that `before` names | Sends **the same bytes with the same condition** again |
-| The bytes that `before` names, after the third send | Case "unclear" |
-| Anything else, or no object | Someone else changed the storage. Case "refused", or "unclear" after a send with an unclear answer |
-| The read fails | Case "unclear" |
-
-Reason for the second row: a PUT with a timeout can still arrive later. If the old bytes are there, this proves nothing. The same bytes with the same condition are safe, because only one (1) of the two sends can win.
-
-| Case | At the root of the own part | At the root of the bundle |
-|---|---|---|
-| Refused | Deletes `pending`, syncs the folder, and then deletes the `.open` file. The answer is 503 `not_ready`. Nothing changed | `pending` stays. The answer is 504 `outcome_unknown` |
-| Unclear | `pending` stays. The answer is 504 `outcome_unknown` | `pending` stays. The answer is 504 `outcome_unknown` |
-
-**After a save that changed nothing, a comparison is due at once** (section 8.5). Every request that arrives before its end waits for it, as section 8.5 says for a silent scheduler. A change that already waits for its turn gets `not_ready` at once. If both sides are the same, p2p-m works again. If the storage was the reason, the text M21 (`records.md`, section 7.3) stays until a save succeeds. Reason: a comparison only reads, so it cannot see that the storage refuses to write.
-
-**If a save that changed nothing cannot take its `pending` back**, because it cannot delete it or put the old one back, this is the case "unclear". The `.open` file then stays, and the error is always `ErrOutcomeUnknown`.
-
-The code of p2p-m has these errors for all other ends (`installation.Host`). The first row that fits counts:
-
-| End | Error |
-|---|---|
-| Case "refused" at the root of the own part, because the read found another root or no object. Also if a comparison before step 6 finds this | `ErrStorageChanged` |
-| The disk of the host is full before step 6 | `ErrDiskFull` |
-| Every other "refused" at the root of the own part, and every other end before step 6 | `ErrNotSaved` |
-| The read of the root of the bundle found another root or no object | `ErrBundleChanged` |
-| Both roots are saved, also if step 8 fails | no error. If `pending` is still there, the next comparison gives row 6 of section 8.5 |
-| Everything else after the first send of step 6 | `ErrOutcomeUnknown` |
-
-**If `pending` stays after a save ended, p2p-m refuses every request with `not_ready`.** During a running save it answers other requests from the old state. `compare_state` tries to finish the save again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval`. Each of the first six waits begins when the try before it ended. The first one begins when the save ended, or the try at the start of p2p-m. The scheduler calls the command every second, and the command decides whether a try is due. In such a later try, "refused" counts as "unclear", because nobody knows how the sends before it ended. p2p-m thus never drops a `pending` after an unclear send. Only a person can replace it, with `take-over` or `put-back`.
-
-### 8.5 Comparison
-
-p2p-m reads both roots with GET and `If-None-Match`. An answer 304 means the bytes of the last read. After a comparison whose result is none of the rows 1, 4, 5, and 6 below, the next one reads both roots without the condition. Reason: a root can arrive damaged one (1) time, and p2p-m would otherwise refuse every request until someone restarts it. p2p-m compares in the first call of `compare_state` after its start, after each `compare_interval`, before each save, and before each batch of deletions (FR-056).
-
-The command `compare_state` makes the regular comparison. The scheduler calls it every second (FR-065). A comparison is due when `compare_interval` has passed since `compare_state` began its last one, when a try of section 8.4 or a look after row 8 is due, or when a save changed nothing (section 8.4). After the start of p2p-m, the first call is due at once. The comparisons of a save and of `clean_storage` do not count. Reason: `clean_storage` compares every minute, so a regular comparison could otherwise never become due. But only the regular one goes on with a save in `pending`.
+These timeouts hold for all requests to the storage:
 
 | Request | Timeout |
 |---|---|
 | GET of a root, in p2p-m and on a node (section 9.1). PUT of a root. DELETE | five (5) seconds |
 | GET or PUT of another file. Each page of a list | sixty (60) seconds |
 
-The timeout of a list counts for each page alone, not for the complete list. A timeout of a GET counts as "cannot be read". The text below row 10 says when p2p-m looks again, and section 9.1 says it for a node.
+### 8.4 PUT of the root
 
-**A silent scheduler does not stop the comparisons.** If no call of `compare_state` came for more than two (2) times `compare_interval`, if there was no comparison since the start, or if a save changed nothing and no comparison began since then, the next request to the public port first makes this comparison, in the same way as a call of `compare_state`. Every call counts, also one that ends at once because another call works. Reason: a comparison can wait for the end of a long save, and this does not mean that the scheduler stopped.
+- PUT without a condition, and only with the bytes that the database has in `root`. The retries of the SDK are off (`aws.NopRetryer`).
+- **At most one (1) root for each second.** p2p-m sends a root at least 1,000 ms after `done_at`. Reason: R2 allows one (1) write for each second to one object.
+- p2p-m sends a root a maximum of three (3) times. Directly before each send, it makes sure that it still has the lock on `bundle_release`.
 
-- Every request to the public port that arrives before this comparison has ended waits for it too. The request that makes the comparison waits until it ends. Each of the others waits for a maximum of five (5) seconds. This is the timeout of one (1) GET of a root.
-- If the scheduler calls again after such a silence, its call makes this comparison, and the requests wait for it in the same way.
-- p2p-m then answers by the result. If one of the others has no result after this time, the answer is 503 `not_ready`. The comparison goes on to its end.
-- It counts as the last comparison of `compare_state`.
-- `GET /health` does not begin this comparison, and does not wait for it.
-- Reason: without this rule, a p2p-m without a scheduler would answer reads from an old state for ever (FR-056).
+| Answer | What p2p-m does |
+|---|---|
+| 200 | The storage has the root |
+| 429 | Waits one (1) second, and sends the same bytes again |
+| 401, 403 | Ends the bundle release with the problem `key_refused` |
+| Every other answer, timeout, broken connection | Sends the same bytes again |
+| No success after the third send | Ends the bundle release with the problem `no_answer` |
 
-**A comparison never runs during a save.** `compare_state` waits for its turn. A save and a batch of deletions compare in their own turn. Reason: in the middle of a running save, the rows 4 to 6 would begin the same save again. Only `compare_state` and the host command `master-key` go on with a save in these three (3) rows.
+**A PUT without an answer can still arrive later, also after a newer root.** The next look finds the lower number, after about five (5) seconds, and p2p-m sends the newest root again. Until then, a node that has the newer bundle refuses the older one (section 9.1). A node that starts with an empty disk can use the older bundle for these seconds.
 
-- S is the root of the own part in the storage, and B is the root of the bundle there.
-- C is `<data_folder>/root`, and P is `pending`.
-- "Equal" means that the SHA-256 of the complete files is equal.
+### 8.5 What the storage can have
 
-| # | `pending` | S | B | Result |
-|---|---|---|---|---|
-| 1 | no | equal to C, with a right signature | equal to `bundle` in the payload of C | **Same.** p2p-m works |
-| 2 | no | equal to C | anything else, or missing | A person decides |
-| 3 | no | other, missing, or wrong signature, except row 9 | any | A person decides |
-| 4 | yes | equal to `before.own` | equal to `before.bundle` | Go on with step 6 |
-| 5 | yes | equal to P.own | equal to `before.bundle` | Go on with step 7 |
-| 6 | yes | equal to P.own | equal to P.bundle | Go on with step 8 |
-| 7 | yes | anything else | anything else | A person decides |
-| 8 | any | S or B cannot be read | | Refuse every request, and look again soon |
-| 9 | no | missing, and C too | missing | There is no installation yet. A person runs `init` |
-| 10 | any | S, C, or a root in P has a right signature and a higher `format` than this release knows | any | **Newer format.** Refuse every request until someone updates p2p-m |
+p2p-m reads the root of the storage before each PUT of a root, and at least every five (5) seconds. "Our last number" is the number of `root` in the database. Without a `root`, it is the series of the installation with the count 0.
 
-**Row 10 wins over the rows 1 to 7.** Example: S and C are equal, and both have format 3. p2p-m cannot read them, so this is not "same", and p2p-m also deletes nothing. No command helps here (section 11).
+| The storage has | It means | What p2p-m does |
+|---|---|---|
+| The bytes of `root` | All is well | Goes on |
+| Our installation, a right signature, and a lower number | A write came late, or never came | Sends `root`, if there is one |
+| Nothing. The storage never had a bundle of this series (`released` is 0), and p2p-m has not stopped | A new installation, or a new series | Sends `root`, if there is one |
+| Nothing in every other case | A person decided for this database, or someone emptied the storage | Begins a new series (section 8.8). If p2p-m stopped, it waits sixty (60) seconds first |
+| Anything else: a higher number, the same number with other bytes, another installation, or a wrong signature | This database is older than the storage, or another p2p-m writes there | **Stops** |
 
-**Row 10 does not look at the format of B.** If only the bundle in the storage has a right signature and a higher `format`, `serve` follows the other rows, but every host command refuses (section 11).
+"Nothing" is only 404 with the code `NoSuchKey`. A signature is right if one (1) of the keys in `check_keys` accepts it.
 
-**Row 3 wins over row 1.** S and C can be equal, and have a signature that fits no key in `check_keys` any more. Someone then changed `check_keys`.
+**When p2p-m stops**, every p2p-m refuses every request at its public port with `not_ready`, except `GET /health` (M24 in `records.md`, section 7.3). No p2p-m writes to the storage or deletes there. The nodes keep their bundle, and continue to decide.
 
-**If p2p-m cannot read C or `pending` from its disk**, it compares nothing, refuses every request, and has the text M8 (`records.md`, section 7.3). It looks again as in row 8.
+**A stop ends in only two (2) cases:**
 
-**After row 8, p2p-m looks again soon.** `compare_state` compares again after 1, 2, 4, 8, 16, and 32 seconds, and then after each `compare_interval`, in the same way as for a save in `pending` (section 8.4). This also counts if a save or `clean_storage` made the comparison. Reason: one (1) request to a storage can fail while the storage works. p2p-m would otherwise refuse every request for up to one `compare_interval`.
+1. The storage has exactly the bytes of `root` again. Example: someone corrected a wrong name of the bucket. A lower number is not enough, because a late PUT of a machine that is gone can bring one back.
+2. The storage has no root. At the first look without one, p2p-m notes this (`root_gone`) and the time (`done_at`), and still refuses everything. If the root is still missing sixty (60) seconds after `done_at`, p2p-m begins a new series. If a root appears before that, p2p-m stays stopped. Reason: if the right p2p-m still runs, it sends its own root again at once, and an older copy of it must give way.
 
-"Missing" counts as equal to a `before` of `missing`. Only 404 with the code `NoSuchKey` is "missing". "A person decides" means that p2p-m refuses every request until someone runs `take-over` or `put-back`.
+- p2p-m compares with its last root, and not with the number of the newest change. Reason: after a backup, changes that nobody released yet can have raised the count above the one in the storage.
+- **A database from a backup:** p2p-m stops, because the storage has a higher number. A person makes sure that no other p2p-m runs, and deletes the object `root`. p2p-m then goes on with the state of the backup. Access that someone removed after the backup works again until someone removes it again.
+- **After every backup that someone restores,** a person also compares `bundle` in the health checks of p2p-m and of each node, before anyone changes anything. If a node has a higher number, the person deletes the object `root`. Reason: a late PUT of the old machine can bring back the root of the backup. p2p-m then finds nothing wrong.
+- **A copy of the database beside the original:** the copy sees a higher number as soon as the original released a change. It stops, and never writes. If both have the same last number, the first one that releases a change goes on, and the other one stops.
 
-If the copy on the host lacks a file that C names, or if its SHA-256 is wrong, p2p-m reads it from the own part in the storage. No person has to decide this, because the name proves the content.
+### 8.6 Where a bundle release can stop
 
-### 8.6 Where a save can stop
+| It stopped | What the next one finds | What happens |
+|---|---|---|
+| Before step 4 of "Build" | The old `root` in the database, and perhaps files in the storage that no root names | It builds again, with every change until then. `clean_storage` deletes files that nothing needs |
+| After step 4 of "Build", before the storage took the root | `root` in the database, and a lower number in the storage | It sends the same bytes |
+| After the storage took the root, before p2p-m noted it | The bytes of `root` in the storage | It notes it |
+| While it began a new series | The complete new series or nothing of it | It goes on, or begins the new series again |
 
-| It stopped | Found at the next start | What happens | The change |
-|---|---|---|---|
-| In steps 1 to 4, or during an early upload | No `pending`. New files that no root names | Row 1. The search of section 8.7 finds the files in the storage, and `clean_storage` deletes them. p2p-m deletes those on the host after its first comparison | Never happened. Nobody got an answer |
-| In step 5, before `pending` | The same, and an `.open` file | Row 1. p2p-m deletes the `.open` file in its first comparison | Never happened |
-| After `pending`, before step 6 reached the storage | S and B as in `before` | Row 4. Steps 6 to 8 | Completed |
-| After step 6 | S new, B old | Row 5. Steps 7 and 8 | Completed |
-| After step 7 | S and B new | Row 6. Step 8 | Completed |
-| In step 8, after the new `root` | C and P.own are equal | Row 6. Step 8 again, which changes nothing two (2) times | Completed |
-| In step 8, after `pending` was deleted | Files on the host that no root names | Row 1. p2p-m deletes them | Completed |
-| At any step, and then someone else wrote a root | S or B fits no row | Row 7 | A person decides |
-| At any step, and the disk of the host is lost | Nothing on the host | `take-over` | Completed if step 6 was done |
-
-A node sees the change only after step 7, and then completely (FR-050).
+No change is ever lost, because the database has each one before p2p-m answers. A node sees a change only after the PUT of the root, and then completely (FR-050).
 
 ### 8.7 Removal of files
 
-**In `serve`, only the command `clean_storage` deletes files from the storage, in its turn, and in batches.** The scheduler calls it every minute (FR-065). It compares (section 8.5) before each batch. If the result is not "same", it deletes nothing, neither in the storage nor on the host, and the call ends.
+**Only the command `clean_storage` deletes files from the storage.** The scheduler calls it every minute (FR-065). It works if the last complete cleaning (`cleaned_at`) is older than ten (10) minutes.
 
-- **Only this result counts.** "Same" means row 1 of section 8.5. p2p-m can be not ready although this row is true, because it cannot write to its data folder (M8 in `records.md`, section 7.3). `clean_storage` then deletes all the same, and after it tries to write again. Reason: a full disk makes p2p-m not ready, and only the cleaning of the disk makes room again.
-- **A batch has a maximum of 256 files**, in both places together, sixty-four (64) at the same time. With 20 ms for each request, a batch takes about 0.1 seconds.
-- A call goes on until no file is due. It gives its turn back after each batch, and asks for it again. A change thus never waits for more than one (1) batch, and deletions go on also under constant changes.
-- Each call gets the turn at least one (1) time, also if no file is due, because it also cleans the disk of the host (below).
-- When p2p-m stops, a call begins no further batch and no further page of a list.
+1. It lists all objects under `<folder>/parts/` with their age. The clock of the storage gives the age, and not the clock of p2p-m.
+2. It takes the lock on `bundle_release`. It goes on only if the storage has exactly the bytes of `root`.
+3. It deletes every file that is older than ten (10) minutes and that `root` does not name, directly or through a shard. It sends sixty-four (64) deletions at the same time.
+4. At the end, it notes the time in `cleaned_at`.
 
-**Waiting list**
+- It gives the lock back after a maximum of one (1) second, and then goes on with steps 2 and 3. A bundle release thus never waits long for it.
+- The ten (10) minutes protect the files of a bundle release whose root is not in the storage yet.
+- A node that still downloads an older bundle can get 404 for a deleted file. It then reads the root again (section 9.1).
+- A file whose deletion fails stays until the next cleaning. An answer 404 counts as deleted.
+- A file is thus gone within one (1) hour after the last root that named it (FR-037). If no cleaning was complete for more than one hour, the health check says so (M10 in `records.md`, section 7.3).
+- **It also finds missing files.** If `root` is still the one from before the list, a file that it names is not in the list, and a GET of this file gives 404 too, p2p-m begins a new series (section 8.8). Every file then goes up again.
+- It also deletes the marks that section 7.2 names.
+- While nothing calls `clean_storage`, nothing is deleted from the storage.
 
-- **Each of the two (2) places has its own list.** A file waits in a place if the root of this place no longer names it, and `clean_storage` deletes it only there. Example: after a `replace_all`, a part has the same name in both places. A `put` with the same value then gives the own part a new file, but the bundle still names the old one.
-- A file that the old root names and the new root does not name waits from the moment of step 7. So does a file of a save that changed nothing, because it ended before step 6 or in the case "refused" at the first root (section 8.4). The lists are only in memory.
-- `clean_storage` deletes a file ten (10) minutes after this moment or later. The file is thus gone after about eleven (11) minutes, and always within one (1) hour (FR-037).
-- Reason for ten minutes: a node that just read the old root can finish its downloads.
-- If a save or an early upload needs a waiting file again, the file leaves the list before its upload begins. The upload then follows section 8.3 like that of a new file. Reason: a file on the list can be missing in the storage, because its upload failed, or because an old list of the search put it back after its DELETE.
-- Directly before each DELETE, `clean_storage` looks whether the root of this place names the file, or an early upload protects it. If so, the file leaves the list, and stays. Reason: the protection of a file can end while a running save already counts on this file.
-- A file leaves the list directly before its DELETE is sent. If a later root names it, the save uploads it like a new file (section 8.3). Reason: after a DELETE, nobody knows whether the file is still there.
-- A DELETE with a clear refusal (401, 403, 429) puts the file back onto the list, one (1) minute later.
-- After a DELETE with an unclear answer (5xx, timeout, broken connection), `clean_storage` looks at this file in its turn, every minute for ten (10) minutes. If the root of this place names the file and it is missing, it uploads the file again. If after these ten minutes neither this root names the file nor an early upload protects it, the file goes back onto the list, and `clean_storage` sends the DELETE again.
-- **A file keeps the time when it began to wait**, also if a DELETE failed, or if the search finds it again. It loses this time only if a DELETE had a success, or if it is needed again. If it is more than one (1) hour old, p2p-m shows M10 of `records.md`, section 7.3. The health check finds this itself, from the state in memory. It does not depend on a call of `clean_storage`.
+### 8.8 `init` and a new series
 
-**Search**
+`commands.md` owns the words and the questions of `p2p-m init`. The command needs a database without an installation, and a place in the storage without a root. In one (1) transaction, it stores the ID, the series, the count 1, the digest of the master key, and `revision_key`. It sets `done_at` and `cleaned_at` to the time now. It writes nothing into the storage. The first bundle release does that.
 
-- In its first call after the start of p2p-m, and then every thirty (30) minutes, `clean_storage` lists all objects under `<folder>/parts/` and `<folder>/probe/` in both places. The names in a list can come in any order. The list needs no turn, so saves go on. A call first deletes the files that are due, and then makes the search. If a page of the list fails, or if the list of one place takes more than five (5) minutes, the search changes nothing, and the next call makes it again.
-- In its turn, `clean_storage` then compares the names in each place with the root of the same place at that moment, with the new root for this place in `pending`, and with the files of early uploads (section 8.1). It never compares a place with the root of the other place. Reason: files of the own part must never get into the bundle (FR-049).
-  - An object that none of these names goes onto the waiting list of this place now. This finds files of a save that a crash stopped.
-  - A file that one of these two roots names, and that is not in the list of the search or has another size there, is uploaded again into this place as in section 8.3. The first case of section 8.3 does not count here. An early upload sends its own files itself. p2p-m has or can make its bytes. If a save uploaded the file after the list began, the answer is 412 and the content is right, so this costs only requests.
-  - If the upload of one file fails, the other files and the other place are repaired all the same. The next call then makes the search again. One (1) exception exists: if the storage refuses an upload, or five (5) sends of a file fail, this place gets no further file in this call.
+**p2p-m begins a new series by itself, and only in the cases of the sections 8.5 and 8.7.** One (1) transaction does all of this:
 
-**Disk of the host, and pauses**
+- The series and the count change as in section 7.1.
+- `next_version` of every lock goes up by one hundred (100). Reason: after a backup, a node can already have the next number for another policy (FR-035).
+- The database has no `root`, and `released` is 0. The next bundle release thus uploads every file.
+- The log of changes gets the record `series_started` (`records.md`, section 3.2).
 
-- The disk of the host is cleaned in step 8, after the first comparison since the start, after every save that ended without a `pending`, and in each call of `clean_storage`. p2p-m then deletes the files in `<data_folder>/parts/` that `<data_folder>/root` does not name and that no early upload protects. It does so only without a `pending`, and only if it can read `<data_folder>/root`. Reason: the files of a failed save or of a refused `replace_all` can keep the disk full. Only the files of requests that began on the old state stay longer, because p2p-m reads entries from the disk part by part. New requests see only the new state.
-- While p2p-m is stopped, or while nothing calls `clean_storage`, nothing is deleted from the storage. After the start of p2p-m, the lists are empty, and the hour begins with the first search.
+The nodes take the new bundle, because its series is higher. Every revision from before is outdated (section 7.3).
 
-### 8.8 `init`, `take-over`, and `put-back`
-
-`commands.md` owns the words and the questions. All of them use the steps 3 to 8 of section 8.1. Only these points differ:
-
-| | `init` | `take-over` | `put-back` |
-|---|---|---|---|
-| Kept state | empty: 256 empty shards | own part in the storage | copy on the host |
-| Before it begins | Both roots are missing | Checks the signature and every file of the own part. Copies them to the host | Checks the signature and every file of the copy |
-| `before` | `missing`, `missing` | what it read in both places | what it read in both places |
-| Number | section 7.1 | section 7.1 | section 7.1 |
-| `next_version` of every lock | - | plus 100 if any known number is higher than the kept one, or if both own parts have the same number, but not the same content | the same |
-| Upload | all files | all files of the bundle, and every file of the own part that is not one of the files it just checked. Example: the new shards after plus 100 | all files of both parts |
-
-- The sections 8.3 and 8.4 hold here too. In this table, "all files" goes through section 8.3 for every file, not only for new ones. A wrong file under a right name is thus replaced.
-- **Comparison before step 3:** `init` compares as in section 8.5, and goes on only after row 9. If a root is there now, it ends with `ErrStorageChanged`. `take-over` and `put-back` do not compare again. The conditions of the steps 6 and 7 have the ETags that the person saw.
-- A host command makes no later try. If it ends with `pending` in place, `serve` completes the save in its first comparison.
-- The bundle in the storage is never a source. Both commands make it again from the own part.
-- `take-over` and `put-back` cannot replace a root in the storage that is longer than 1 MiB, because p2p-m does not read all of it and so has no SHA-256 for `before`. A person deletes this object by hand, and runs the command again.
-- The known numbers are: each own part and the bundle in the storage if its signature is right, `pending`, and the number that the person gives.
-
-Example: the kept state is `1766390400-4698`, a node shows `1766390400-4712`, and the time is 1797931200. The new number is `1797931200-4699`. A lock with `"highest_version":2,"next_version":3` gets `"highest_version":2,"next_version":103`.
+Example: the state is `1766390400-4698`, a node shows `1766390400-4712`, and the time is 1797931200. The new number is `1797931200-4699`. A lock with `highest_version` 2 and `next_version` 3 gets `next_version` 103.
 
 ### 8.9 New signing key
 
-If the signature of at least one (1) of the two roots does not belong to the present signing key, p2p-m makes a save without a change. It looks at the signatures of both roots at each call of `compare_state`, also if no comparison is due.
+If the present signing key did not sign the `root` of the database, and no change waits, "Send" takes the next number without a change. "Build" then makes a new root with this number, and the new key signs it. All shards keep their names.
 
-`compare_state` makes this save only while p2p-m is ready. As every save, it first compares (step 1 of section 8.1), and goes on only after the result "same". Only the two (2) roots are new: the count is one (1) higher, and the new key signs them. All shards keep their names.
+- p2p-m takes the signing key one (1) time for each root.
+- While some p2p-m still have the old key, they can sign in turns, each time with a new number. This ends when every p2p-m has read the new file.
 
 ## 9. How a node takes over a bundle
 
@@ -1034,16 +740,16 @@ FR-053 gives four (4) rules for two (2) releases that follow each other. They al
 | 1.1 | 1 | 1, 2 |
 | 1.2 | 2 | 1, 2 |
 
-- **First a release reads the new format. Only the next one writes it.** p2p-m 1.2 then keeps nodes with 1.1 up to date, and p2p-m 1.1 can take over what 1.2 saved.
+- **First a release reads the new format. Only the next one writes it.** p2p-m 1.2 then keeps nodes with 1.1 up to date, and p2p-m 1.1 can read a root that 1.2 sent.
 - **No release stops reading an old format.** Reason: a node that was cut off for a long time still has a bundle in an old format, also after several releases.
-- A new release of p2p-m writes its format with its first save. It then makes every file again whose form is different. The cut-off, the numbers, and the content stay.
+- A new release of p2p-m writes its format with its first new root. It then makes every file again whose form is different. The cut-off, the numbers, and the content stay.
 - If a team goes back from 1.2 to 1.1, p2p-m 1.1 reads format 2 and writes format 1 again. A new field therefore needs a default that means "as before".
 - `v1` in `payloadType` changes only if the envelope or the shape of a root changes so much that a reader cannot find `format`.
 
 | A reader finds | It does |
 |---|---|
 | A node: a right signature and a higher `format` than it knows | It keeps its bundle, and is degraded. It says that p2p-d needs a new release |
-| p2p-m: the same in its own part, on its host, or in `pending` | It refuses every request (row 10 of section 8.5). Its health check says to update p2p-m (M7a in `records.md`, section 7.3), and names no command. `init`, `take-over`, `put-back`, and `master-key` refuse too, also if only one (1) of the two sides, or only the bundle in the storage, has the newer format. The new release then goes on without help |
+| p2p-m: the table `schema_migrations` has a number of the next hundred or a higher one (`database.md`, section 6) | It refuses every request. Its health check says to update p2p-m (M7a in `records.md`, section 7.3). `init` and `master-key` refuse too. The new release then goes on without help |
 
 ## 12. Sizes
 
@@ -1051,23 +757,23 @@ A program built these states with the forms above. It is a calculation of bytes,
 
 **Contents:** 10,000 apps. 10,000 locks with two (2) versions each. Each version has its own policy of 2,000 bytes, and 20 entries with about 1 KB. Each lock has three (3) associations.
 
-| | Bundle | Own part |
-|---|---|---|
-| Root file | 31,514 bytes | 31,909 bytes |
-| Shard, average | 38,419 bytes | 89,127 bytes |
-| Shard, largest | 55,481 bytes | 124,242 bytes |
-| Files | 40,626 | 40,626 |
-| All bytes | 68.9 MB | 81.9 MB |
+| | Bundle |
+|---|---|
+| Root file | 31,514 bytes |
+| Shard, average | 38,419 bytes |
+| Shard, largest | 55,481 bytes |
+| Files | 40,626 |
+| All bytes | 68.9 MB |
 
 The root has the same size with any number of locks, because it always has 256 shards.
 
 **With the lock of SC-011** (three (3) versions with 100,000 entries each):
 
-| | Bundle | Own part |
-|---|---|---|
-| Largest shard | 89,741 bytes | 177,898 bytes |
-| Files | 40,934 | 40,934 |
-| All bytes | 84.3 MB | 97.4 MB |
+| | Bundle |
+|---|---|
+| Largest shard | 89,741 bytes |
+| Files | 40,934 |
+| All bytes | 84.3 MB |
 
 This is under the 250 MiB of FR-030.
 
@@ -1100,38 +806,30 @@ A set of 1,000,000 entries with 190 bytes each has 190 MB, so the limit of 50 Mi
 |---|---|
 | Write every file of this document from its content | The same bytes, names, and signatures |
 | Cut 1,000 random data sets in one go, and by single changes in random order | The same parts |
-| Make the bundle from the own part two (2) times | The same bytes |
-| Stop p2p-m before and after each write of section 8.1, and start again | The row of section 8.6. No acknowledged change is lost, and no change is there by half |
-| Several changes wait, and the client of the leading request goes away during the save | The save ends as usual, and every other request gets its result. The next waiting request leads the next save |
-| The first waiting request ends while `clean_storage` has the turn, and others wait | Its change never happened. The next waiting request leads |
-| A panic of the leader, before `pending` and after it | The other requests get `not_ready` before it, and `outcome_unknown` after it. The next save or the next comparison gets the turn |
-| Changes arrive all the time, and more than 256 files are due | No change waits for more than one (1) batch, and the files go |
-| A comparison of `compare_state` becomes due during a save | It does not begin before the save has ended |
-| No call at the local port for longer than two (2) times `compare_interval`. Another p2p-m changed the storage. Then `GET /v1/apps` | 503 `not_ready` |
-| `clean_storage` compares shortly before each regular comparison, or saves follow each other all the time | `compare_state` still compares after each `compare_interval` |
-| Each answer in sections 8.3 and 8.4, also a 500 after the storage did save | The rows of these tables. Never two (2) different roots with one (1) number |
-| A PUT that times out, and arrives after the read showed the old root | The save ends with the same root |
-| A PUT of the first root that times out, and then 403 for each later send | `pending` stays, and the answer is `outcome_unknown` |
-| A PUT of a part that gets 503 five (5) times, for a save of `serve`, an early upload, and a host command | No sixth send. `not_ready`, and nothing changed |
-| A part with 5,000 marks, a part with 300 KiB of marks, and one (1) mark with a key of 300 KiB | At most 4,096 marks and 262,144 bytes stay, those with the highest counts. `forgotten` is the highest dropped count, and an older revision for a dropped key is `outdated` |
-| An early upload that takes eleven (11) minutes while other apps save, and the search runs. The test calls `registry.Stage` directly, because a request ends after five (5) minutes (`config.md`, section 10) | No file of it is deleted. The other saves do not wait for it |
-| An early upload of a file whose DELETE is running, in the storage and on the host | The file is there after both |
-| A save whose file X fails five (5) times, and then the same change again | X is in each place whose root names it |
-| Entries A become B, and nine (9) minutes later A again, with an upload that goes past the tenth minute | All files of A are there |
+| Make the bundle from the same tables two (2) times | The same bytes |
+| Stop p2p-m before and after each step of section 8.2, and let another p2p-m go on | The row of section 8.6. No acknowledged change is lost, and no change is there by half |
+| Several p2p-m, changes, and bundle releases at the same time, with stopped and frozen p2p-m | The bundle with the number N has exactly the changes up to N. Never two (2) different roots with one (1) number |
+| Two hundred (200) calls of `POST /v1/bundle/release` at once, on several p2p-m | After each 200, the storage has every change from before the call. A maximum of two (2) new roots |
+| Another p2p-m works for longer than thirty (30) seconds | `POST /v1/bundle/release` answers 503 `not_released` |
+| Each answer in sections 8.3 and 8.4, also a 500 after the storage did save | The rows of these tables |
+| A PUT of a file that gets 503 five (5) times | No sixth send. The changes stay, and the next bundle release brings them |
+| A PUT of a root that arrives after a newer root | The newest root is there again after the next look |
+| Each row of the table in section 8.5 | What the row says. A p2p-m that stopped writes and deletes nothing |
+| A p2p-m that stopped, and then a lower number of its own in the storage | It stays stopped |
+| A p2p-m that stopped, then no root in the storage, and then a root again after thirty (30) seconds | It stays stopped, and begins no new series |
+| A database from a backup, and the object `root` is deleted | After sixty (60) seconds a new series. All nodes have the state of the backup, and each lock skipped one hundred (100) version numbers |
+| A copy of the database beside the original | The original goes on, and the copy stops |
+| The bucket is empty, or one (1) named file is missing | A new series, and all files are there again |
+| An entry by hand that does not fit its contract, and then a change over the API | The change is saved, no node gets it, and p2p-m is degraded with M26. After the correction, all nodes have both |
+| A stored version whose policy does not load | The bundle release goes on, and p2p-m is degraded with M19 |
+| A new signing key without a change | The next number, signed with the new key. All shards keep their names |
+| More than 100,000 marks in one (1) data set, and then a cleaning | 100,000 marks stay, those with the highest numbers. `forgotten` is the highest deleted number, and an older revision for a deleted key is `outdated` |
+| A revision from before a change by hand of an entry | `outdated`, for every data set |
 | The first use of a shared policy in a lock | Its file and its contract are in the bundle before the root |
-| A `replace_all`, and then a `put` with the same value. Eleven (11) minutes later | The old part is gone from the own part, and is still in the bundle |
-| A search while both places have all their files | No file of the own part gets into the bundle |
-| Both examples for marks in section 6.5, and then a `put` for `b` and for `c` with a revision from before their removals | `outdated` |
-| Both roots are saved, and then the disk of the host fails | The answer is a success. p2p-m is not ready until it completes step 8 |
-| An early upload that fills the disk of the host and fails | The disk has room again after the next cleaning, and p2p-m is ready without a restart |
-| An early upload that fails, or whose change is refused | The files are gone within one (1) hour, in both places and on the host |
-| A save that fails because the disk of the host is full | The disk has only the files of the old root afterwards |
-| Two (2) copies of p2p-m that save at the same time | One (1) wins. The other one refuses every request |
-| An older root of the bundle under the present own part | p2p-m is not ready |
-| S and C are equal, and both have a right signature and a higher `format`. Then only S, only C, and only `pending` have it | Row 10 each time. p2p-m deletes nothing, and each host command ends with 4 |
-| A stored version that does not load, and then a change to another lock. Then a publication of a version that does not load | The change is saved, and p2p-m is degraded with M19. The publication is not saved |
+| A cleaning while a bundle release uploads files | No file of this bundle release is deleted |
+| Entries A become B, and then A again between the list of a cleaning and its deletions | After the next bundle release, all files of A are there |
 | A node with each mistake of section 9.2, also `DATA` with one (1) name less and one (1) name more than the contract | It refuses the bundle or only the version, as the list says |
-| A deleted version, one (1) hour later | Its policy and entries are nowhere, except for an equal file (SC-012) |
+| A deleted version, one (1) hour later | Its policy and entries are in no table and in no file of the storage, except for an equal file (SC-012) |
 | A node with a saved bundle starts, and the storage has a newer one, and then an older one | It downloads only what changed, and reads the rest from its disk. It refuses the older one |
 | A standalone node whose save failed, and then a load at the same moment as the next try of `pull_bundle` | The disk has the bundle of the load |
 | A standalone node on a full disk, two (2) loads, and a restart | No number is there two (2) times for other content |

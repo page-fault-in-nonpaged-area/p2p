@@ -33,7 +33,7 @@
 
 Every box is checked. Four of them hold only with these exceptions, which come from the project owner's own wishes:
 
-- **No implementation details (both items).** The project owner asked for Starlark, Go, HTTP and storage such as R2 or S3 by name, so the specification names them. Other technical choices are in [decisions.md](../decisions.md).
+- **No implementation details (both items).** The project owner asked for Starlark, Go, HTTP, Postgres and storage such as R2 or S3 by name, so the specification names them. The owner also asked for tables that a person can repair with SQL, so the specification names SQL and what the tables hold. Other technical choices are in [decisions.md](../decisions.md).
 - **Written for non-technical stakeholders.** The people who use p2p are developers. The text uses plain words, but it assumes the reader knows what a service, a request and a secret are.
 - **Technology-agnostic success criteria.** Speed and reliability are measured against OPA, because matching or beating OPA is the project owner's goal.
 

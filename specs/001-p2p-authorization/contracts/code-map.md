@@ -72,17 +72,17 @@ This page says where each part of p2p is, and which contract it follows. `lib/` 
 | `internal/p2p-m/adapters/repos/v1/console` | What a host command prints and asks | commands.md 1.3 to 1.6 |
 | `internal/p2p-m/adapters/repos/v1/eventlog` | The log for people, one JSON line for each event | records.md 6 |
 | `internal/p2p-m/adapters/repos/v1/hostfiles` | The certificate. It reads both files again when they change | config.md 7 |
-| `internal/p2p-m/adapters/repos/v1/state` | The state of p2p-m: in memory, on the host, and in the storage. It leads every save | storage-format.md 8 |
+| `internal/p2p-m/adapters/repos/v1/postgres/state` | Everything that p2p-m keeps in Postgres, and everything that it reads and writes in the storage. It has `lib/database` (the address, the connections, the password file, and every transaction), `lib/schema` (the tables), `lib/storage` (the root, the upload, and the list), `lib/changelog` (the lines that wait), `lib/together` (requests that share one read), and `lib/board` (what the health check shows) | database.sql, data-model.md, storage-format.md 7 and 8, config.md 5 and 7 |
 | `internal/p2p-m/adapters/repos/v1/toolfiles` | The file that a host command creates for a new key | commands.md 1.3 |
 | `internal/p2p-m/app/command/v1` | All operations in one place | plan.md |
 | `internal/p2p-m/app/command/v1/apps` | The five operations for apps | p2p-m.openapi.yml, credentials.md 9 and 10 |
 | `internal/p2p-m/app/command/v1/associations` | List, give, and end access to a lock | p2p-m.openapi.yml, credentials.md 10 |
 | `internal/p2p-m/app/command/v1/entries` | Read and change the data of a version | p2p-m.openapi.yml, data-model.md 10 to 12 |
 | `internal/p2p-m/app/command/v1/health` | `check_health` | records.md 7.3 |
-| `internal/p2p-m/app/command/v1/host` | `init`, `master_key`, `take_over`, `put_back` | commands.md 3 |
+| `internal/p2p-m/app/command/v1/host` | `init`, `master_key` | commands.md 3 |
 | `internal/p2p-m/app/command/v1/locks` | The five operations for locks | p2p-m.openapi.yml, credentials.md 9 and 10 |
 | `internal/p2p-m/app/command/v1/sharedpolicies` | The five operations for shared policies | p2p-m.openapi.yml, data-model.md 14 |
-| `internal/p2p-m/app/command/v1/upkeep` | `compare_state`, `clean_storage`, `send_log` | commands.md 1.8 |
+| `internal/p2p-m/app/command/v1/upkeep` | `release_bundle`, `clean_storage`, `send_log` | commands.md 1.8, p2p-m.openapi.yml |
 | `internal/p2p-m/app/command/v1/versions` | Publish, show, switch, and delete versions of a policy | p2p-m.openapi.yml, data-model.md 6 and 7 |
 | `internal/p2p-m/domain/v1/access` | Who may do what, and what `set_access` and `end_access` do | credentials.md 5 and 10 |
 | `internal/p2p-m/domain/v1/app` | An app | data-model.md 3 |
@@ -91,12 +91,13 @@ This page says where each part of p2p is, and which contract it follows. `lib/` 
 | `internal/p2p-m/domain/v1/form` | Every text for a wrong request | credentials.md 9, p2p-m.openapi.yml |
 | `internal/p2p-m/domain/v1/health` | Every text of the health check, their order, and what counts as `not_ready` | records.md 7.3 |
 | `internal/p2p-m/domain/v1/hostfile` | What an operation needs from files of the host | commands.md 1.3 |
-| `internal/p2p-m/domain/v1/installation` | Compares the state with the storage, and decides what the host commands do | storage-format.md 8.5 and 8.8, commands.md 3 |
-| `internal/p2p-m/domain/v1/journal` | The records of all changes, and their files | records.md 3 |
+| `internal/p2p-m/domain/v1/installation` | The installation, and what the host commands do | commands.md 3 |
+| `internal/p2p-m/domain/v1/journal` | The records of all changes | records.md 3 |
 | `internal/p2p-m/domain/v1/lock` | A lock with its access, versions, data, and revisions | data-model.md 5 to 7 and 10 to 13 |
 | `internal/p2p-m/domain/v1/metadata` | Metadata of apps and locks | data-model.md 3 |
 | `internal/p2p-m/domain/v1/refusal` | The reason why an operation refuses something, and how numbers look in a text | p2p-m.openapi.yml |
-| `internal/p2p-m/domain/v1/registry` | The complete state, a draft of its next version, all rules for a change, and all limits | credentials.md 9 and 10, data-model.md 16 |
+| `internal/p2p-m/domain/v1/registry` | What a request loads (`Needs`), the draft of a change (`Draft`), what the store then writes (`Changes`), all rules for a change, and all limits | credentials.md 9 and 10, data-model.md 16 |
+| `internal/p2p-m/domain/v1/release` | Judges the root in the storage, decides what is due, and makes the shards with their sizes. It reads and writes nothing itself | storage-format.md 4, 5, and 8 |
 | `internal/p2p-m/domain/v1/sharedpolicy` | A shared policy | data-model.md 14 |
 | `internal/p2p-m/internalconfig` | `p2p-m.yml` with every default and limit | config.md |
 | `internal/p2p-m/ports/v1/cli` | The commands of `p2p-m` | commands.md 1 and 3 |
@@ -105,5 +106,7 @@ This page says where each part of p2p is, and which contract it follows. `lib/` 
 | `internal/p2p-m/ports/v1/http/*` | One folder for each address | p2p-m.openapi.yml, commands.md 1.8 |
 | `internal/p2p-m/service` | Puts everything together, starts it, and stops it | commands.md 3.3 |
 | `internal/p2p-m/testutil/api` | Compares answers with the API file, in tests | p2p-m.openapi.yml |
+| `internal/p2p-m/testutil/memory` | A store in memory with the same rules, for the tests of commands and ports | data-model.md |
+| `internal/p2p-m/testutil/postgres` | A database of its own for each test, on the server that `P2P_TEST_DATABASE` names | database.md |
 
 `third_party/p2p-d` is a copy of the packages behind `pkg/` of p2p-d. `make shared` writes it again.

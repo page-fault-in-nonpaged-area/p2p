@@ -101,8 +101,9 @@ def check(tasks):
     model = os.path.join(FEATURE, "data-model.md")
     if os.path.exists(model):
         fields = set(re.findall(r"(?m)^\| `([A-Z]\w+\.\w+)`", open(model, encoding="utf-8").read())); text = "\n".join(t["title"] + " " + t.get("Read", "") for t in tasks); cited = set(re.findall(r"`([A-Z]\w+\.\w+)`", text))
+        still = set(re.findall(r"`([A-Z]\w+\.\w+)`", "\n".join(t["title"] + " " + t.get("Read", "") for t in tasks if not t["done"])))
         if fields - cited: bad.append(f"no task cites {len(fields - cited)} fields of data-model.md: " + ", ".join(sorted(fields - cited)))
-        if cited - fields: bad.append("tasks cite unknown fields: " + ", ".join(sorted(cited - fields)))
+        if still - fields: bad.append("open tasks cite unknown fields: " + ", ".join(sorted(still - fields)))
     print(f"{len(tasks)} tasks, {len(lanes)} lanes, {max(wave.values())} waves, {len(known)} requirements, {sum(t['p'] for t in tasks)} with [P]")
     for b in bad: print("  PROBLEM", b)
     print("RESULT:", "all good" if not bad else f"{len(bad)} problems"); return not bad

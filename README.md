@@ -8,7 +8,7 @@ p2p answers one question for an app, close to the app: can this caller pass this
 |---|---|
 | `p2p` | This one: what p2p does, its contracts, the plan, the tasks, and the proof |
 | `p2p-d` | The node that decides, the command `p2p` for teams, and `pkg/guard`, the small Go package that protects a block of code |
-| `p2p-m` | The management service, where teams create apps, locks, policies, and data |
+| `p2p-m` | The management service, where teams create apps, locks, policies, and data. It keeps them in a Postgres database |
 
 ## Where to start
 

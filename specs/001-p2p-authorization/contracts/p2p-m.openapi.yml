@@ -26,6 +26,13 @@ info:
     - A file comes as it is, with its state code in the header `P2p-State`.
     - `GET /health` has neither.
 
+    Rule: A success means that p2p-m saved the change.
+    - A bundle release then puts all changes into the storage, as one (1) signed bundle. The nodes take it from there, normally within seconds.
+    - `POST /v1/bundle/release` makes a bundle release now, and says when the storage has every change.
+
+    Rule: A name, a description, a reason, metadata, and the key of an entry cannot have the character U+0000.
+    - p2p-m refuses it as a wrong form. The value of an entry can have it.
+
     Sequence: A team starts in five (5) steps.
     1. Create an app.
     2. Create a lock. Use the secret of the app.
@@ -48,6 +55,8 @@ tags:
     description: 'Goal: Keep the data of a policy up to date, such as the roles. The contract of the version says what the data must look like.'
   - name: Shared policies
     description: 'Goal: Offer a policy to other teams. Every lock that uses it gets its own copy, and has its own data.'
+  - name: Bundle
+    description: 'Goal: Bring all changes into the storage, where the nodes take them.'
   - name: Health
     description: 'Goal: See how p2p-m is doing.'
 paths:
@@ -169,7 +178,7 @@ paths:
                 case_05:
                   summary: p2p-m cannot tell whether it saved the app.
                   value:
-                    message: The storage did not answer in time. Create another app.
+                    message: The database did not answer in time. Create another app.
                     state: dev/p-p2pm-0001-504-05
     get:
       tags:
@@ -615,7 +624,7 @@ paths:
                 case_07:
                   summary: p2p-m cannot tell whether it saved the change.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-0002-504-07
     delete:
       tags:
@@ -628,7 +637,7 @@ paths:
         Who: The app with its secret, and the master key.
 
         Header: `Authorization: Bearer <value>`. The value is the secret of the app or the master key.
-        - The secret and the passes of the app stop, and it loses its access to every lock. A node follows when it pulls the next bundle.
+        - The secret and the passes of the app stop, and it loses its access to every lock. Nodes follow with the next bundle release.
         - The locks that it owns stay, with their data. Without another owner, only the master key can manage or delete them.
         - Its shared policies go too. Every lock that uses one (1) of them keeps its own copy.
 
@@ -669,7 +678,7 @@ paths:
                 deleted:
                   summary: Deleted
                   value:
-                    message: App deleted.
+                    message: App deleted. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-0003-200-01
         '400':
           description: The ID has a wrong form, or the request has a query or a body.
@@ -748,7 +757,7 @@ paths:
                 case_06:
                   summary: p2p-m cannot tell whether it deleted the app.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-0003-504-06
   /v1/locks:
     post:
@@ -905,7 +914,7 @@ paths:
                 case_08:
                   summary: p2p-m cannot tell whether it saved the lock.
                   value:
-                    message: The storage did not answer in time. List your locks before you try again.
+                    message: The database did not answer in time. List your locks before you try again.
                     state: dev/p-p2pm-0006-504-08
     get:
       tags:
@@ -1418,7 +1427,7 @@ paths:
                 case_07:
                   summary: p2p-m cannot tell whether it saved the change.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-0007-504-07
     delete:
       tags:
@@ -1431,7 +1440,7 @@ paths:
         Who: An app that owns the lock, and the master key.
 
         Header: `Authorization: Bearer <value>`. The value is the secret of the app or the master key.
-        - After its next pull, a node answers with the HTTP status 404. Every app that uses this lock then keeps its block closed.
+        - After the next bundle release, a node answers with the HTTP status 404. Every app that uses this lock then keeps its block closed.
         - The access of every app to this lock ends too.
 
         **State codes**
@@ -1472,7 +1481,7 @@ paths:
                 deleted:
                   summary: Deleted
                   value:
-                    message: Lock deleted.
+                    message: Lock deleted. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-0008-200-01
         '400':
           description: The ID has a wrong form, or the request has a query or a body.
@@ -1551,7 +1560,7 @@ paths:
                 case_06:
                   summary: p2p-m cannot tell whether it deleted the lock.
                   value:
-                    message: The storage did not answer in time. List your locks before you try again.
+                    message: The database did not answer in time. List your locks before you try again.
                     state: dev/p-p2pm-0008-504-06
   /v1/associations:
     get:
@@ -1716,7 +1725,7 @@ paths:
         Header: `Authorization: Bearer <value>`. The value is the secret of one (1) of these apps or the master key.
         - An app can only ask for itself. An owner then gives this access or less, and the master key needs no request.
         - For another app, an owner or the master key sets exactly this access, even if it had more or owned the lock. A waiting request then ends.
-        - A node follows when it pulls the next bundle.
+        - Nodes follow with the next bundle release.
 
         **State codes**
         - `dev/p-p2pm-000c-200-01`: An owner or the master key set this access.
@@ -1795,7 +1804,7 @@ paths:
                     app: app_w8d5r1z6
                     app_name: a2
                     access: read
-                    message: App a2 has this access now.
+                    message: App a2 has this access now. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000c-200-01
                 had:
                   summary: The app asked, but already has it
@@ -1902,7 +1911,7 @@ paths:
                 case_0a:
                   summary: p2p-m cannot tell whether it saved the change.
                   value:
-                    message: The storage did not answer in time. List the associations before you try again.
+                    message: The database did not answer in time. List the associations before you try again.
                     state: dev/p-p2pm-000c-504-0a
     delete:
       tags:
@@ -1917,7 +1926,7 @@ paths:
         Header: `Authorization: Bearer <value>`. The value is the secret of one (1) of these apps or the master key.
         - This also ends access that the app already has. To refuse only a request for more, an owner or the master key uses `PUT`.
         - An owner cannot end its own access. Another owner or the master key can do this.
-        - What the app changed before stays. A node follows when it pulls the next bundle.
+        - What the app changed before stays. Nodes follow with the next bundle release.
 
         **State codes**
         - `dev/p-p2pm-000d-200-01`: The app has no access.
@@ -1957,7 +1966,7 @@ paths:
                 ended:
                   summary: Ended
                   value:
-                    message: App a2 has no access to this lock.
+                    message: App a2 has no access to this lock. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000d-200-01
         '400':
           description: An ID has a wrong form, or the request has a query or a body.
@@ -2042,7 +2051,7 @@ paths:
                 case_06:
                   summary: p2p-m cannot tell whether it ended the access.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-000d-504-06
   /v1/locks/{lock}/policy/{version}:
     get:
@@ -2238,7 +2247,7 @@ paths:
         Who: An app that owns the lock, and the master key.
 
         Header: `Authorization: Bearer <value>`. The value is the secret of the app or the master key.
-        - After its next pull, a node answers with the HTTP status 404. Every app whose code names this version then keeps its block closed.
+        - After the next bundle release, a node answers with the HTTP status 404. Every app whose code names this version then keeps its block closed.
         - The number never comes back. A pipeline that still sends this policy can publish it again, as a new version.
         - You cannot delete the current version. First switch to another version, or to none, with `PUT /v1/locks/{lock}/version`.
 
@@ -2282,7 +2291,7 @@ paths:
                 deleted:
                   summary: Deleted
                   value:
-                    message: Version deleted, with its data.
+                    message: Version deleted, with its data. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000g-200-01
         '400':
           description: The ID or the version has a wrong form, or the request has a query or a body.
@@ -2373,7 +2382,7 @@ paths:
                 case_06:
                   summary: p2p-m cannot tell whether it deleted the version.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-000g-504-06
   /v1/locks/{lock}/policy/{version}/file:
     get:
@@ -2794,7 +2803,7 @@ paths:
                 case_0a:
                   summary: p2p-m cannot tell whether it saved the version.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-000f-504-0a
   /v1/locks/{lock}/version:
     put:
@@ -2808,7 +2817,7 @@ paths:
         Who: An app that owns the lock, and the master key.
 
         Header: `Authorization: Bearer <value>`. The value is the secret of the app or the master key.
-        - Apps that name a number stay on their version. The others follow when their node pulls the next bundle, so for a moment two (2) nodes can use different versions.
+        - Apps that name a number stay on their version. The others follow with the next bundle release, so for a moment two (2) nodes can use different versions.
         - Look at `facts` of the version first. An app that does not send a required fact keeps its block closed.
         - The version before stays, so you can switch back. It has its own data, and a person whom you removed only from the new version then gets in again.
 
@@ -2870,7 +2879,7 @@ paths:
                   value:
                     lock: lock_b7x4t1n8
                     version: 2
-                    message: Version 2 is current now.
+                    message: Version 2 is current now. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000p-200-01
                 same:
                   summary: Nothing changed
@@ -2884,7 +2893,7 @@ paths:
                   value:
                     lock: lock_b7x4t1n8
                     version: null
-                    message: No version is current now.
+                    message: No version is current now. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000p-200-03
         '400':
           description: The request has a wrong form.
@@ -2975,7 +2984,7 @@ paths:
                 case_0a:
                   summary: p2p-m cannot tell whether it saved the switch.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-000p-504-0a
   /v1/locks/{lock}/policy/{version}/data/{data_set}:
     get:
@@ -3262,7 +3271,7 @@ paths:
                       - 3
                     other_versions:
                       - 1
-                    message: Data changed.
+                    message: Data changed. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000i-200-01
                 absent:
                   summary: A key to remove was not there
@@ -3272,7 +3281,7 @@ paths:
                       - 3
                     other_versions:
                       - 1
-                    message: Saved, but no version has the key 42 acme. Check the order of its parts.
+                    message: Saved, but no version has the key 42 acme. Check the order of its parts. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000i-200-0b
                 unfilled:
                   summary: Still unfilled
@@ -3282,7 +3291,7 @@ paths:
                     other_versions:
                       - 1
                       - 2
-                    message: Saved, but nobody has filled this data set in version 3 yet. Send all entries with replace_all.
+                    message: Saved, but nobody has filled this data set in version 3 yet. Send all entries with replace_all. Nodes follow with the next bundle release.
                     state: dev/p-p2pm-000i-200-0c
         '400':
           description: The request has a wrong form.
@@ -3410,7 +3419,7 @@ paths:
                 case_0a:
                   summary: p2p-m cannot tell whether it saved the change.
                   value:
-                    message: The storage did not answer in time. Read the data before you try again.
+                    message: The database did not answer in time. Read the data before you try again.
                     state: dev/p-p2pm-000i-504-0a
   /v1/shared_policies:
     post:
@@ -3607,7 +3616,7 @@ paths:
                 case_08:
                   summary: p2p-m cannot tell whether it saved the policy.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-000j-504-08
     get:
       tags:
@@ -3992,7 +4001,7 @@ paths:
                 case_07:
                   summary: p2p-m cannot tell whether it deleted the shared policy.
                   value:
-                    message: The storage did not answer in time. Send the request again.
+                    message: The database did not answer in time. Send the request again.
                     state: dev/p-p2pm-000m-504-07
   /v1/shared_policies/{shared_policy}/file:
     get:
@@ -4112,6 +4121,78 @@ paths:
                   value:
                     message: p2p-m is not ready. Its health check says why. Try again later.
                     state: dev/p-p2pm-000o-503-05
+  /v1/bundle/release:
+    post:
+      tags:
+        - Bundle
+      operationId: release_bundle
+      summary: Bring all changes into the storage now
+      description: |-
+        Goal: Bring all changes into the storage now, and know when they are there.
+
+        Who: Everyone who can reach p2p-m, without a secret.
+        - Without this call, p2p-m does the same by itself, normally within seconds.
+        - The status 200 means that the storage has every change from before this call.
+        - A node has these changes when `bundle` in its health check shows the number of this answer or a higher number.
+
+        **State codes**
+        - `dev/p-p2pm-000y-200-01`: The storage has every change from before this call.
+        - `dev/p-p2pm-000y-400-00`: The request has a query or a body.
+        - `dev/p-p2pm-000y-503-02`: p2p-m is not ready.
+        - `dev/p-p2pm-000y-503-03`: Not every change is in the storage yet.
+      x-requirements:
+        - FR-049
+        - FR-056
+      security: []
+      x-causes:
+        400-00: bad_request
+        503-02: not_ready
+        503-03: not_released
+      responses:
+        '200':
+          description: The storage has every change from before this call.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleasedBundle'
+              examples:
+                released:
+                  summary: Released
+                  value:
+                    bundle: 1766390400-4713
+                    message: Bundle 1766390400-4713 is in the storage. It has every change from before this call.
+                    state: dev/p-p2pm-000y-200-01
+        '400':
+          description: The request has a query or a body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_00:
+                  summary: The request has a query or a body.
+                  value:
+                    message: This operation accepts no query and no body.
+                    state: dev/p-p2pm-000y-400-00
+        '503':
+          description: |-
+            - p2p-m is not ready.
+            - Not every change is in the storage yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                case_02:
+                  summary: p2p-m is not ready.
+                  value:
+                    message: p2p-m is not ready. Its health check says why. Try again later.
+                    state: dev/p-p2pm-000y-503-02
+                case_03:
+                  summary: Not every change is in the storage yet.
+                  value:
+                    message: Not every change is in the storage yet. Send the request again. If this lasts, the health check of p2p-m says why.
+                    state: dev/p-p2pm-000y-503-03
   /health:
     get:
       tags:
@@ -4123,7 +4204,7 @@ paths:
 
         Who: Everyone who can reach p2p-m, without a secret.
         - The HTTP status is 200 for a healthy or a degraded p2p-m, and 503 if it is not ready.
-        - In Kubernetes, use it for the readiness probe. A restart does not repair the storage.
+        - In Kubernetes, use it for the readiness probe. A restart does not repair the database.
         - To see whether a node has your change, compare `bundle` here with `bundle` in the health check of the node.
       x-requirements:
         - FR-020
@@ -4166,7 +4247,7 @@ paths:
                   value:
                     status: not_ready
                     problems:
-                      - p2p-m cannot reach the storage.
+                      - p2p-m cannot use its database.
 components:
   securitySchemes:
     app_secret:
@@ -4535,6 +4616,24 @@ components:
           example: All apps listed.
         state:
           $ref: '#/components/schemas/StateCode'
+    ReleasedBundle:
+      type: object
+      required:
+        - bundle
+        - message
+        - state
+      additionalProperties: false
+      properties:
+        bundle:
+          allOf:
+            - $ref: '#/components/schemas/BundleNumber'
+          description: The number of the bundle in the storage. A node with this number or a higher number has every change from before this call.
+        message:
+          type: string
+          description: What happened, in words.
+          example: Bundle 1766390400-4713 is in the storage. It has every change from before this call.
+        state:
+          $ref: '#/components/schemas/StateCode'
     Deleted:
       type: object
       required:
@@ -4545,7 +4644,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: App deleted.
+          example: App deleted. Nodes follow with the next bundle release.
         state:
           $ref: '#/components/schemas/StateCode'
     NewLock:
@@ -5017,7 +5116,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: Version 2 is current now.
+          example: Version 2 is current now. Nodes follow with the next bundle release.
         state:
           $ref: '#/components/schemas/StateCode'
     Fact:
@@ -5176,7 +5275,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: The app has this access now.
+          example: The app has this access now. Nodes follow with the next bundle release.
         state:
           $ref: '#/components/schemas/StateCode'
     SharedPolicyId:
@@ -5423,9 +5522,10 @@ components:
           type: array
           description: |-
             Entries to add or to replace.
-            - One (1) request has a maximum of one million (1,000,000) entries and keys.
-            - With `all_versions`, each of them counts one (1) time for every version.
-              - This does not apply to `replace_all`.
+            - One (1) request has a maximum of one hundred thousand (100,000) entries and keys.
+              - With `all_versions`, each of them counts one (1) time for every version.
+            - With `replace_all`, the maximum is one million (1,000,000) entries. The number of versions does not count.
+            - A key has a maximum of two thousand six hundred (2,600) bytes. Each of its texts counts eight (8) bytes more.
           items:
             $ref: '#/components/schemas/Entry'
         remove:
@@ -5465,7 +5565,7 @@ components:
         message:
           type: string
           description: What happened, in words.
-          example: Data changed.
+          example: Data changed. Nodes follow with the next bundle release.
         state:
           $ref: '#/components/schemas/StateCode'
     Health:
@@ -5494,10 +5594,10 @@ components:
         bundle:
           allOf:
             - $ref: '#/components/schemas/BundleNumber'
-          description: The newest bundle in the storage. A node with this number or a higher number has every change until now.
+          description: The number of the newest change. A node with this number or a higher number has every change until now.
         storage_last_written_at:
           type: string
-          description: When p2p-m last wrote to the storage.
+          description: The time in the newest bundle that p2p-m made. It is missing before the first bundle release of a series.
           format: date-time
           example: '2026-12-22T09:20:00Z'
         certificate_expires_at:
@@ -5571,4 +5671,5 @@ components:
         | 422 | The policy, the contract, or an entry is wrong, or a key is there two (2) times. | Correct every item in `details`. |
         | 422 | The change goes over a limit. | Remove something, or ask the team that runs p2p. |
         | 503 | p2p-m is not ready. | Try again later. The nodes still decide. |
-        | 504 | p2p-m cannot tell whether the storage saved the change. | Do what `message` says. Either send the request again, or look first whether the change is there. |
+        | 503 | Not every change is in the storage yet. | Send the request again. If this lasts, look at the health check of p2p-m. |
+        | 504 | p2p-m cannot tell whether it saved the change. | Do what `message` says. Either send the request again, or look first whether the change is there. |

@@ -9,12 +9,8 @@ bundle:                           # where p2p-m puts the bundle. Every node name
   bucket: p2p-bundles
   folder: dev
   credentials_file: /run/secrets/p2p/storage-bundle     # may read, list, write, and delete. Leave it out if the host already has access.
-own_part:                         # what only p2p-m needs. It must be another bucket, and no node may read it.
-  endpoint: https://ACCOUNT_ID.r2.cloudflarestorage.com
-  region: auto
-  bucket: p2p-own
-  folder: dev
-  credentials_file: /run/secrets/p2p/storage-own        # may read, list, write, and delete. Leave it out if the host already has access.
+database: postgres://p2p_m@db.example.com:5432/p2p      # where p2p-m keeps everything. The connection is encrypted and checked. The password never stands here.
+database_password_file: /run/secrets/p2p/database-password    # the password for "database". Leave it out if the database asks for none.
 
 signing_key_file: /run/secrets/p2p/signing-key          # p2p-m signs with it. Never put it on a node or into the storage.
 check_keys:                       # one (1) or two (2) keys that check the signature. They are not secret. One of them belongs to the signing key.
@@ -26,11 +22,9 @@ certificate_key_file: /run/secrets/p2p/manage.key
 # Everything below is optional. The live lines show the defaults. Take away the "#" at the start of another line to use it.
 listen: 0.0.0.0:8444              # let only the network of the company reach it
 local_listen: 127.0.0.1:8082      # only for the scheduler on the same host. It must know this address.
-data_folder: /var/lib/p2p-m       # the copy that p2p-m compares with the storage. It must survive a restart.
-change_log: stdout                # where the log of changes goes. stdout is only for a first try, because Docker deletes its oldest lines. In production, use the path of a file on a volume, such as /var/log/p2p/changes.jsonl, or an address with https.
+change_log: stdout                # where the log of changes goes. With stdout, another program must collect the lines, because Docker deletes the oldest ones. With one p2p-m, the path of a file on a volume works too, such as /var/log/p2p/changes.jsonl. An address with https always works.
 # change_log_token_file: /run/secrets/p2p/log-token   # the token for the receiver. Only together with an address with https in "change_log".
 # log_level: info                 # the default. The lowest level in the log for people: error, warn, info, or debug
-compare_interval: 1m              # how often p2p-m compares its copy with the storage
 limits:                           # what p2p holds at one (1) time. A lower limit deletes nothing.
   apps: 10000
   locks_per_app: 100              # for each app that owns them

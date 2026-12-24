@@ -13,12 +13,14 @@ This document says what stands in `p2p-d.yml` and `p2p-m.yml`, what the named fi
    | Program | Default path |
    |---|---|
    | `p2p-d` | `/etc/p2p/p2p-d.yml` |
-   | `p2p-m`, all its commands (`serve`, `init`, `master-key`, `take-over`, `put-back`) | `/etc/p2p/p2p-m.yml` |
+   | `p2p-m`, all its commands (`serve`, `init`, `master-key`) | `/etc/p2p/p2p-m.yml` |
 
-   Example: `p2p-m take-over --config /srv/p2p/p2p-m.yml`
+   Example: `p2p-m init --config /srv/p2p/p2p-m.yml`
 2. Nothing else sets a setting: no environment variable and no other flag. A service does not replace `$NAME` or `${NAME}` in the file. Two (2) libraries read environment variables, and these are the only exceptions:
    - The S3 library finds the access of the host to the storage, if a group names no `credentials_file`. The endpoint and the region still come only from the config file.
-   - Go reads `SSL_CERT_FILE` and `SSL_CERT_DIR`. The first one replaces the file with the certificate authorities of the host, and the second one replaces the folders with them. If only one is set, Go still uses the other place of the host. This counts for the storage and for the receiver of the records.
+   - Go reads `SSL_CERT_FILE` and `SSL_CERT_DIR`. The first one replaces the file with the certificate authorities of the host, and the second one replaces the folders with them. If only one is set, Go still uses the other place of the host. This counts for the storage, for the receiver of the records, and for the database of p2p-m if its address has no `sslrootcert`.
+
+   The library for the database also knows variables that begin with `PG`, such as `PGPASSWORD`. p2p-m removes all of them before it uses the library, so none of them has an effect.
 
    p2p uses no proxy, neither for the storage nor for the receiver of the records. It ignores `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`. A host that reaches the internet only through a proxy cannot use p2p.
 3. A service reads the config file once, at its start. A change needs a restart (FR-058).
@@ -114,21 +116,18 @@ admin_secret_file: /run/secrets/p2p/admin   # optional, but without it nobody ca
 | `bundle` | group | none, needed | as in section 3 | Where p2p-m puts the bundle. The nodes name the same endpoint, bucket, and folder |
 | `bundle.endpoint`, `.region`, `.bucket`, `.folder` | text | none, needed | as in section 3 | |
 | `bundle.credentials_file` | path | none | a path | This key can read, list, write, and delete |
-| `own_part` | group | none, needed | as `bundle` | What only p2p-m needs (FR-049) |
-| `own_part.endpoint`, `.region`, `.bucket`, `.folder` | text | none, needed | as in section 3. If the endpoint is the same as in `bundle`, the bucket must be another one | |
-| `own_part.credentials_file` | path | none | a path. It can be the same file as in `bundle` | This key can read, list, write, and delete |
-| `signing_key_file` | path | none, needed | a path | p2p-m signs both parts with it (FR-057) |
-| `check_keys` | list | none, needed | as in section 3 | They check what p2p-m reads from the storage. One of them belongs to the signing key |
+| `database` | text | none, needed | an address of Postgres, by the rules below this table | The database that holds the complete state of p2p-m (FR-066). Every p2p-m of one (1) installation names the same database |
+| `database_password_file` | path | none | a path | The password for `database`. Without this setting, p2p-m sends no password |
+| `signing_key_file` | path | none, needed | a path | p2p-m signs the bundle with it (FR-057) |
+| `check_keys` | list | none, needed | as in section 3 | They check the bundle that p2p-m finds in the storage. One of them belongs to the signing key |
 | `environment` | text | none, needed | `^[a-z0-9]{1,32}$` | The first part of every state code (FR-059). Nothing compares it with the nodes |
 | `certificate_file` | path | none, needed | a path | |
 | `certificate_key_file` | path | none, needed | a path | |
 | `listen` | address | `0.0.0.0:8444` | see section 2 | The public port, with TLS. It has the operations of the API. Another port than p2p-d, so that both can run on one host |
-| `local_listen` | address | `127.0.0.1:8082` | as in section 3 | The local port, without TLS and without a credential. It has only `POST /v1/state/compare`, `POST /v1/storage/clean`, `POST /v1/log/send`, and `GET /health` (FR-065). The scheduler calls it, so it must know the same address. Who changes this setting in a container also sets `P2P_LOCAL_LISTEN` for the scheduler (`commands.md`, section 1.8) |
-| `data_folder` | path | `/var/lib/p2p-m` | a path | The copy that p2p-m compares with the storage, and the file `pending` (FR-056) |
+| `local_listen` | address | `127.0.0.1:8082` | as in section 3 | The local port, without TLS and without a credential. It has only `POST /v1/bundle/release`, `POST /v1/storage/clean`, `POST /v1/log/send`, and `GET /health` (FR-065). The scheduler calls it, so it must know the same address. Who changes this setting in a container also sets `P2P_LOCAL_LISTEN` for the scheduler (`commands.md`, section 1.8) |
 | `change_log` | place for records | `stdout` | see section 2 | Where the log of changes goes (FR-048) |
 | `change_log_token_file` | path | none | a path. Only with an `https://` address in `change_log`, else it is a wrong setting | The token for the receiver of the log (`records.md`, section 4.1) |
 | `log_level` | text | `info` | `error`, `warn`, `info`, `debug` | The lowest level in the log for people (`records.md`, section 6.1) |
-| `compare_interval` | duration | `1m` | `5s` to `10m` | The time from the start of one regular comparison with the storage to the start of the next one (FR-056). The command `compare_state` makes these comparisons, and decides from this setting whether one is due. After a start, the first call makes a comparison at once. p2p-m also compares before every save, and before it deletes files. These comparisons do not count here. If the last regular comparison began more than two (2) times this setting ago, the next request to the public port makes it (`storage-format.md`, section 8.5). After a save that did not end, and after a look that could not read the storage, shorter times count (`storage-format.md`, sections 8.4 and 8.5) |
 | `limits` | group | all defaults | the settings below | What p2p holds at one time (FR-030) |
 | `limits.apps` | whole number | `10000` | 1 to 1,000,000 | Apps |
 | `limits.locks_per_app` | whole number | `100` | 1 to 1,000,000 | Locks that one app owns |
@@ -137,11 +136,18 @@ admin_secret_file: /run/secrets/p2p/admin   # optional, but without it nobody ca
 | `limits.shared_policy_space_per_app` | size | `5MiB` | `1MiB` to `2GiB` | Files and contracts of these shared policies. The master key has no such limit |
 | `limits.bundle_size` | size | `250MiB` | `1MiB` to `2GiB` | The whole bundle, as the storage holds it. Every node keeps it in memory |
 
-- **Two buckets are a must.** No node may read the own part (FR-049), and in R2 a lasting key can only be limited to a bucket, not to a folder.
+- **The address in `database`** has the usual form of Postgres, such as `postgres://p2p_m@db.example.com:5432/p2p`.
+  - It begins with `postgres://` or `postgresql://`.
+  - It can have only these parts: the host, the port, the user, the name of the database, `sslmode`, and `sslrootcert`. The host, the user, and the name of the database are needed. Without a port, 5432 counts.
+  - A password in it, every other part, such as `options`, and a missing needed part are a wrong value. The same holds for a file in `sslrootcert` that p2p-m cannot read. The line for the mistake never shows the address (section 9).
+  - `sslmode` and `sslrootcert` stand behind a `?`, such as `postgres://p2p_m@db.example.com:5432/p2p?sslrootcert=/etc/p2p/database-ca.crt`.
+  - **Without `sslmode`, `verify-full` counts.** p2p-m then encrypts the connection, and checks the certificate and the name of the server. A `sslmode` in the address counts as it is written. `require` encrypts, but does not check the server. `disable` does not encrypt, so use it only in a network that nobody else can reach (FR-020).
+  - `sslrootcert` is the path of a file with the certificate authorities for this check. Without it, those of the host count.
+- **The user in `database`** owns the database and all its tables. It needs no other right and no extension. p2p-m makes the tables itself (`commands.md`, section 3.1). People who change something by hand get a user of their own, never this one. Use Postgres 15 or newer, with the encoding UTF8.
 - **A lower limit deletes nothing.** If p2p already holds more than a new limit allows, p2p-m starts, and refuses only the changes that FR-030 lets a limit refuse.
 - **A limit reaches the nodes only through the bundle.** A node has no setting for the size of the bundle, because it trusts the signature.
-- **Memory.** With the default limits and ordinary texts, p2p-m needs 2 GB of memory. An app or a lock with 16 KiB of metadata needs about 45 KB of it. No limit counts the metadata and the descriptions of all apps and locks together. So give p2p-m more memory if teams create tens of thousands of locks with long texts.
-- **Memory of policies and contracts.** p2p-m and every node keep each policy ready to run. An ordinary file needs about five times its size in memory, and a file with nothing but tiny functions about 35 times. A contract needs up to six times its size in p2p-m. The limits count only the size of the files, so an app that wants to do harm can fill the memory within its limits. This is one more reason to let only the network of the company reach p2p-m.
+- **Memory.** p2p-m keeps its state in the database, and not in memory. It needs memory for a bundle release, for large changes, and for large reads (section 10). How much this is with the default limits is not measured yet. No limit counts the metadata and the descriptions of all apps and locks together.
+- **Memory of policies and contracts.** Every node keeps each policy ready to run. p2p-m loads all policies one time, at the first bundle release after its start, and again after a change by hand. An ordinary file needs about five times its size in memory, and a file with nothing but tiny functions about 35 times. A contract needs up to six times its size in p2p-m. The limits count only the size of the files, so an app that wants to do harm can fill the memory within its limits. This is one more reason to let only the network of the company reach p2p-m.
 
 ## 6. Files that the settings name
 
@@ -149,12 +155,13 @@ A service follows symbolic links and reads a maximum of 64 KiB of each file. A l
 
 | Setting | What the file holds | Made by |
 |---|---|---|
-| `bundle.credentials_file`, `own_part.credentials_file` | YAML with the form of section 2 and these texts: `access_key_id`, `secret_access_key`, and optionally `session_token`. Each value has only visible ASCII characters without spaces | The storage |
+| `bundle.credentials_file` | YAML with the form of section 2 and these texts: `access_key_id`, `secret_access_key`, and optionally `session_token`. Each value has only visible ASCII characters without spaces | The storage |
 | `certificate_file` | PEM, one or more blocks `CERTIFICATE`, the one of the service first | The certificate authority |
 | `certificate_key_file` | PEM, one private key as PKCS#8, PKCS#1, or SEC 1 | The team |
 | `signing_key_file` | One line: `p2p_sk_` and 43 characters base64url without `=`. They are the 32 bytes of the Ed25519 seed | `p2p signing-key` |
 | `admin_secret_file` | One line: `p2p_ad_` and 43 characters base64url without `=` | `p2p admin-secret` |
 | `records_token_file`, `change_log_token_file` | One line: a token of 1 to 4,096 visible ASCII characters | The receiver of the records |
+| `database_password_file` | One line: a password of 1 to 16,384 visible ASCII characters | The administrator of the database |
 
 `p2p signing-key` also prints the line for `check_keys`. Examples with no real secret:
 
@@ -174,7 +181,7 @@ Rights of the keys for the storage:
 | Key | Rights |
 |---|---|
 | Node, for the bundle | Read objects and list the bucket. On S3: `s3:GetObject` and `s3:ListBucket`. Without the right to list, S3 answers 403 in place of 404 for an object that does not exist |
-| p2p-m, for each part | Read, list, write, and delete objects |
+| p2p-m, for the bundle | Read, list, write, and delete objects |
 
 If `credentials_file` is in the config file, the service never uses the access of its host, also not when the file is missing. A mistake in a rollout then cannot switch to another account without a sign.
 
@@ -192,33 +199,36 @@ A service reads a file with a secret or a certificate when it uses it. It then t
 |---|---|---|---|
 | `p2p-d.yml`, `p2p-m.yml` | only the start | The service refuses to start | Not noticed until the next start |
 | Key for the storage, node | the start of each look for a newer bundle (`pull_bundle`) | The node starts, uses its saved bundle, and is degraded | It keeps the last key that worked, and is degraded |
-| Key for the storage, p2p-m | the start of each comparison, each save, each early upload (`storage-format.md`, section 8.1), and each `clean_storage` | p2p-m starts, and is not ready, because it cannot compare (FR-056) | It keeps the last key that worked, and is degraded |
+| Key for the storage, p2p-m | each call of `release_bundle` that looks at the storage, and each `clean_storage` | p2p-m starts, accepts changes, and is degraded, because it cannot make a bundle release | It keeps the last key that worked, and is degraded |
+| Password of the database | each new connection to the database | p2p-m starts, and is not ready, because it cannot use its database | It keeps the last usable password, and is degraded. Open connections go on |
 | Certificate and its private key | each TLS handshake. If one of the two files changed, the service reads both | The service refuses to start | It keeps the last pair that worked, and is degraded |
-| Signing key | each save, and each call of `compare_state`, also if no comparison is due | p2p-m refuses to start | It keeps the last key that worked, and is degraded |
+| Signing key | each call of `release_bundle` | p2p-m refuses to start | It keeps the last key that worked, and is degraded |
 | Admin secret | every dump and every load | The node starts, refuses every dump and load, and is degraded | The same. The old secret does not work any more |
 | Token for records or for the log of changes | each call of `send_records` or `send_log` | The service starts, and is degraded. Its records wait as if the receiver did not answer | It keeps the last token that worked, and is degraded |
 
-**A key for the storage that is unusable at the start:** the service sends no request to this place, and never uses the access of the host in its place. Its health check has both the text for the file and the text for a refused key: D23 with D7, or M13 or M14 with M4 (`records.md`, section 7).
+**A key for the storage that is unusable at the start:** the service sends no request to this place, and never uses the access of the host in its place. Its health check has both the text for the file and the text for a refused key: D23 with D7, or M13 with M4 (`records.md`, section 7).
 
 "Unusable" means missing, not readable, too large, empty, or not in the form of section 6. Also:
 
 - **Key for the storage.** The answer of the storage to a request with a new key says whether the key works.
-  - 200, 204, 304, 412, or 404 with the code `NoSuchKey`: the new key works. Until then, the last key that worked stays in memory (`credentials.md`, section 7).
+  - 200, 204, 304, or 404 with the code `NoSuchKey`: the new key works. Until then, the last key that worked stays in memory (`credentials.md`, section 7).
   - 401 or 403: the new key is unusable. The service then sends the same request with the last key that worked. It tries the new key again with the first request after its next look at the file. The storage changes nothing when it answers 401 or 403, so this is also safe for a write.
   - Every other answer, such as 429, 5xx, or a timeout, proves nothing. The same holds for 403 with the code `RequestTimeTooSkewed`, because then the clock of the host is wrong, and not the key. The service keeps both keys, and uses the new one for the next request.
 - **Access of the host to the storage.** If the host cannot get its own access while the service runs, this counts as a refused key: D7 or M4 (`records.md`, section 7). The next look tries again. Section 9 has the case at the start.
+- **Password of the database.** p2p-m puts it into each new connection, so a new password needs no restart. Open connections go on with the old one. First change the password in Postgres, and then replace the file. In between, new connections fail. A new file in `sslrootcert` needs a restart.
 - **Certificate.** A pair is unusable if the private key does not belong to the first certificate, or if this certificate is not valid yet by the clock of the host. Reason: every client refuses such a certificate, and the old pair still works. The service takes over the new pair when its time begins. An expired certificate is usable, and makes the service degraded through the rule about its lifetime (FR-055). During a renewal the two files can differ for a moment. The service then keeps the old pair until a later look finds a pair that fits. New connections use the new pair. Open connections stay.
-- **Signing key.** A new key is unusable if its public key is not in `check_keys`. After p2p-m takes over a new key, it writes both parts again under the next number, first its own part (FR-057). It does this with the next save, or without a change at the next call of `compare_state`, also if no comparison is due (`storage-format.md`, section 8.9). `compare_state` looks at the signatures of both roots. p2p-m does the same at its start if another key signed at least one of the two roots. A save takes the key one time, at its beginning, and signs both parts with it.
+- **Signing key.** A new key is unusable if its public key is not in `check_keys`. After p2p-m takes over a new key, the next call of `release_bundle` makes a bundle release under the next number, also without a change (FR-057). It does the same after a start, if another key signed the newest root. A bundle release takes the key one time, at its beginning. While several p2p-m have different keys, they can sign in turns, until each one has the new file.
 - **Admin secret.** The node keeps no old secret. If the file is unusable at a dump or a load, the node refuses this request (FR-014).
 - **Token for records or for the log of changes.** Only the form of section 6 counts. "The last token that worked" is the last one with the right form. If the receiver answers 401 or 403, the token is not unusable, and the service does not go back to an older token. `records.md`, section 4.4, says what happens then.
 
-Without `admin_secret_file`, `credentials_file`, `records_token_file`, or `change_log_token_file` in the config file, nothing is unusable, and the service is not degraded for this reason (FR-058).
+Without `admin_secret_file`, `credentials_file`, `database_password_file`, `records_token_file`, or `change_log_token_file` in the config file, nothing is unusable, and the service is not degraded for this reason (FR-058).
 
 The service writes one of these texts into `problems` of its health check, and one time into its program log when the problem begins:
 
 | Problem | Text of p2p-d | Text of p2p-m |
 |---|---|---|
-| Key for the storage | `The node cannot use the file with the key for the storage.` | `p2p-m cannot use the file with the key for the bundle.` or `p2p-m cannot use the file with the key for its own part.` |
+| Key for the storage | `The node cannot use the file with the key for the storage.` | `p2p-m cannot use the file with the key for the bundle.` |
+| Password of the database | | `p2p-m cannot use the file with the password of its database.` |
 | Certificate or its private key | `The node cannot use the files with its certificate.` | `p2p-m cannot use the files with its certificate.` |
 | Admin secret | `The node cannot use the file with its admin secret.` | |
 | Signing key | | `p2p-m cannot use the file with its signing key.` |
@@ -228,23 +238,22 @@ The service writes one of these texts into `problems` of its health check, and o
 Order for a new signing key, with these files (FR-057):
 
 1. Add the new public key to `check_keys` of every node and of p2p-m, and restart them one after the other.
-2. Note the number in the health check of p2p-m. Then replace the content of `signing_key_file`. p2p-m needs no restart.
-3. Wait for two (2) times `compare_interval`, and for at least two (2) minutes. Go on only if the health check of p2p-m then shows no problem with the storage, the signing key, or the scheduler, and its number is higher than before. This is the new number. Reason for the two (2) minutes: the health check shows a dead scheduler only after 60 seconds, and without the scheduler nothing signs with the new key. Take the old key out of `check_keys` of each node that has shown this number or a higher one for at least one (1) minute and has no problem with its bundle, and restart it. Reason: a node uses a new bundle shortly before it saves it, and a node that could not save still has the old signature on its disk.
+2. Replace the content of `signing_key_file` of every p2p-m. p2p-m needs no restart. Wait until the log of every p2p-m has the line `A file with a secret was read again.` for `signing_key_file`.
+3. Call `POST /v1/bundle/release` until the answer has the status 200, and note its number. Go on only if the health check of every p2p-m then shows no problem with the signing key. Take the old key out of `check_keys` of each node that has shown this number or a higher one for at least one (1) minute and has no problem with its bundle, and restart it. Reason: a node uses a new bundle shortly before it saves it, and a node that could not save still has the old signature on its disk.
 4. Take the old key out of `check_keys` of p2p-m, and restart it.
-5. Make a new backup.
 
-**After a loss of the signing key**, the order is the same, except for one (1) thing. p2p-m does not start without the file, so in step 1 restart the nodes first, and put the new file into its place before you restart p2p-m. This start already signs with the new key. So note the number before it, from the health check of p2p-m or of a node.
+**After a loss of the signing key**, the order is the same, except for one (1) thing. p2p-m does not start without the file, so in step 1 restart the nodes first, and put the new file into its place before you restart p2p-m. The first bundle release after this start already has the new signature. Then go on with step 3.
 
 ## 8. Folders and places for records
 
-- **`data_folder`.** The service creates the folder with the right 0700 if it is missing. One process at a time uses it. The process holds a lock (`flock`) on the file `lock` in it until it ends. The commands `init`, `master-key`, `take-over`, and `put-back` take the same lock, so a person stops `p2p-m serve` first. The nodes continue to decide.
+- **`data_folder` of a node.** The node creates the folder with the right 0700 if it is missing. One process at a time uses it. The process holds a lock (`flock`) on the file `lock` in it until it ends.
   - A node that cannot create the folder or write into it starts without the lock, and is degraded (FR-051). It tries to take the lock before each later save, and saves nothing without it (`storage-format.md`, section 9.3).
-  - `p2p-m serve` that cannot do this starts, and is not ready (FR-056). It takes the lock before its first write there, and tries this again with each comparison. The other commands of p2p-m refuse to run.
-  - In the image, `/var/lib/p2p-d`, `/var/lib/p2p-m`, and `/var/log/p2p`, the folder for a file with records, belong to the user 10001. With another user number in the container, mount a folder of that user. A new volume of the image belongs to the user 10001.
+  - In the images, `/var/lib/p2p-d` and `/var/log/p2p`, the folder for a file with records, belong to the user 10001. With another user number in the container, mount a folder of that user. A new volume of the image belongs to the user 10001.
 - **`stdout`.** Only records go there, one JSON object on each line. The program log goes to stderr. Both services follow this rule.
 - **A path in `records` or `change_log`.** The service creates the file with the right 0600, and adds to its end. At the start of each call of `send_records` or `send_log`, it checks whether the path still names the open file. If not, it opens the path again, so that a program can rotate the file.
   - A node that cannot open the file starts. Its records wait in memory. When the buffer is full, new records are lost, and `records_lost` counts them (FR-013, and `records.md`, section 2.5).
   - `p2p-m serve` that cannot open the file refuses to start, because it must record every accepted change (FR-048).
+  - With several p2p-m, `change_log` should be `stdout` or an HTTPS address. A file belongs to one host, so it holds only the lines that the p2p-m on this host sent.
 - **An address in `records` or `change_log`.** The service sends the records with POST to exactly this address (`records.md`, section 4.3). It does not contact the receiver before it has a record. A receiver that does not answer, or a wrong token file, never stops a start.
 
 ## 9. Refused start
@@ -253,12 +262,12 @@ The steps of a start, in this order. The first step with a mistake ends the star
 
 1. The arguments.
 2. The config file. The service names every mistake in it, not only the first one.
-3. The files without which it cannot work: the certificate with its private key, then for p2p-m the signing key. The commands `init`, `master-key`, `take-over`, and `put-back` skip the certificate. This step names only its first mistake.
-4. The lock on `data_folder`. After it, p2p-d reads the name of its host. Then each program reads the settings of its host for the storage, for each place without a `credentials_file`.
+3. The files without which it cannot work: the certificate with its private key, then for p2p-m the signing key. The commands `init` and `master-key` skip the certificate. This step names only its first mistake.
+4. For `p2p-d`: the lock on `data_folder`, and then the name of its host. Then each program reads the settings of its host for the storage, if `bundle` has no `credentials_file`. The command `master-key` needs no storage, so it leaves this out.
 5. For `p2p-m serve`: the file in `change_log`, if it is a path.
 6. For `p2p-d` and `p2p-m serve`: the address in `listen`, and then the one in `local_listen`.
 
-Between steps 4 and 6, a node with storage calls `pull_bundle` one time. The result of this call never ends the start. `start_wait` limits its time (section 3).
+Between steps 4 and 6, a node with storage calls `pull_bundle` one time. The result of this call never ends the start. `start_wait` limits its time (section 3). `p2p-m serve` looks at the root in the storage one time between steps 5 and 6, for a maximum of 5 seconds (`commands.md`, section 3.3). This look never ends the start either.
 
 Rules for the output:
 
@@ -284,7 +293,7 @@ A line has one of these forms:
 | Case | `<text>` |
 |---|---|
 | Unknown flag, unknown command, or missing value of p2p-d | `The arguments are wrong. Use p2p-d --config <path>.` |
-| The same for p2p-m | `The arguments are wrong. Use p2p-m serve, init, master-key, take-over, or put-back, with --config <path>.` |
+| The same for p2p-m | `The arguments are wrong. Use p2p-m serve, init, or master-key, with --config <path>.` |
 
 `<path>` stands in these two texts literally.
 
@@ -310,7 +319,6 @@ A line has one of these forms:
 | `standalone` with `poll_interval`, `bundle`, `check_keys`, or `start_wait` | that of the other setting | the other setting | `The setting cannot be together with standalone.` |
 | `records_token_file` without an `https://` address in `records` | that of `records_token_file` | `records_token_file` | `The setting needs an address with https in records.` |
 | `change_log_token_file` without an `https://` address in `change_log` | that of `change_log_token_file` | `change_log_token_file` | `The setting needs an address with https in change_log.` |
-| Same endpoint (without regard to capital letters, and a missing port is 443) and same bucket in both parts of p2p-m | that of `own_part.bucket` | `own_part.bucket` | `The bucket must be another one than in bundle.` |
 | A needed setting is missing | no | yes | `The setting is missing.` |
 
 - The name of an unknown setting can itself be a secret that someone put there by mistake. Names of p2p have only small letters and underscores. Every secret of p2p has a digit in its prefix, so the service never prints one.
@@ -322,12 +330,13 @@ A line has one of these forms:
 
 | Setting | `<form>` |
 |---|---|
-| `bundle`, `own_part`, `limits` | `a group of settings` |
+| `bundle`, `limits` | `a group of settings` |
 | `poll_interval` | `a duration from 1s to 1h, such as 5s` |
-| `bundle.endpoint`, `own_part.endpoint` | `an address with https and without a path, such as https://s3.eu-central-1.amazonaws.com` |
-| `bundle.region`, `own_part.region` | `the name of a region, such as auto or eu-central-1` |
-| `bundle.bucket`, `own_part.bucket` | `the name of a bucket, such as p2p-bundles` |
-| `bundle.folder`, `own_part.folder` | `a folder without a slash at its start or end, such as dev` |
+| `bundle.endpoint` | `an address with https and without a path, such as https://s3.eu-central-1.amazonaws.com` |
+| `bundle.region` | `the name of a region, such as auto or eu-central-1` |
+| `bundle.bucket` | `the name of a bucket, such as p2p-bundles` |
+| `bundle.folder` | `a folder without a slash at its start or end, such as dev` |
+| `database` | `an address without a password, such as postgres://p2p_m@db.example.com:5432/p2p` |
 | `check_keys` | `a list of one or two different public keys in base64` |
 | `environment` | `1 to 32 small letters or digits, such as dev` |
 | Every setting that ends in `_file` | `an absolute path, such as /run/secrets/p2p/node.crt` |
@@ -337,11 +346,9 @@ A line has one of these forms:
 | `listen` of p2p-m | `an IP address and a port, such as 0.0.0.0:8444` |
 | `local_listen` of p2p-d | `a loopback address and a port, such as 127.0.0.1:8081` |
 | `local_listen` of p2p-m | `a loopback address and a port, such as 127.0.0.1:8082` |
-| `data_folder` of p2p-d | `an absolute path, such as /var/lib/p2p-d` |
-| `data_folder` of p2p-m | `an absolute path, such as /var/lib/p2p-m` |
+| `data_folder` | `an absolute path, such as /var/lib/p2p-d` |
 | `records`, `change_log` | `stdout, an absolute path, or an address with https, such as https://logs.example.com/p2p` |
 | `log_level` | `error, warn, info, or debug` |
-| `compare_interval` | `a duration from 5s to 10m, such as 1m` |
 | `limits.decision_time` | `a duration from 1ms to 10s, such as 100ms` |
 | `limits.decision_steps` | `a whole number from 1000 to 100000000` |
 | `limits.decision_memory` | `a size from 1MiB to 1GiB, such as 4MiB` |
@@ -376,17 +383,16 @@ The placeholders in both example files are wrong values (`ACCOUNT_ID` has an und
 | `certificate_key_file` | It does not belong to the certificate | `The private key does not belong to the certificate.` |
 | `signing_key_file` | Wrong form | `The file has no complete signing key.` |
 | `signing_key_file` | Public key not in `check_keys` | `The signing key does not belong to a key in check_keys.` |
-| `data_folder` | `init`, `master-key`, `take-over`, or `put-back` cannot create the folder or write into it | `The service cannot write to this folder.` |
-| `data_folder` | Another process holds the lock | `Another <program> uses this folder. Stop it first.` |
+| `data_folder` | Another process holds the lock | `Another p2p-d uses this folder. Stop it first.` |
 | none, so the last form | p2p-d cannot read the name of its host. The records need it | `The name of this host cannot be read.` |
-| `bundle`, `own_part` | The place has no `credentials_file`, and the settings of the host for the storage cannot be read, such as a profile that is missing or has half a key. The library for the storage reads most other broken files without an error. The service then starts, and its health check says that the storage refuses the key | `The access of this host to the storage cannot be read.` |
+| `bundle` | The place has no `credentials_file`, and the settings of the host for the storage cannot be read, such as a profile that is missing or has half a key. The library for the storage reads most other broken files without an error. The service then starts, and its health check says that the storage refuses the key | `The access of this host to the storage cannot be read.` |
 | `change_log` | It cannot open the file, or the path is no regular file, such as a named pipe | `The service cannot write to this file.` |
 | `listen`, `local_listen` | The port is taken | `Another program uses this address.` |
 | `listen`, `local_listen` | Any other failure | `The service cannot use this address.` |
 
 Example: `p2p-d: cannot start: /etc/p2p/p2p-d.yml, certificate_key_file: The private key does not belong to the certificate.`
 
-A missing key for the storage, a missing admin secret, a missing token for the records, a storage or a receiver that does not answer, and a damaged saved bundle never stop a start (FR-053, FR-058). The host commands of p2p-m need the storage, and `commands.md` says how they end.
+A missing key for the storage, a missing password of the database, a missing admin secret, a missing token for the records, a database, a storage, or a receiver that does not answer, and a damaged saved bundle never stop a start (FR-053, FR-058). The host commands of p2p-m need the database, and `init` also needs the storage. `commands.md` says how they end.
 
 ## 10. Numbers without a setting
 
@@ -398,29 +404,42 @@ A new setting needs a reason (constitution, principle VI). These numbers are fix
 | Longest time without a call of a local operation before the health check is degraded | 60 s. The time begins when the service opens the local port, and again with each call. `GET /health` does not count | The scheduler calls every second or every minute. A longer pause means that it stopped |
 | Time after which a call of `send_records` or `send_log` begins no new batch | 1 s. The last call of `send_records`, at the stop of a node, has its own time (next row) | The scheduler calls again after one second. A try that runs goes on to its own end (`records.md`, sections 2.5 and 3.6) |
 | Time for the stop of p2p-d | A maximum of 6 s for the requests that run, and then a maximum of 3 s for the last call of `send_records` (`commands.md`, section 4) | Together this is less than the 10 s that Docker waits |
-| Time for the stop of p2p-m | A maximum of 20 s for everything (`commands.md`, section 3.3) | A save that runs can still end |
+| Time for the stop of p2p-m | A maximum of 20 s for everything (`commands.md`, section 3.3) | A change and a bundle release that run can still end |
 | Limits for loading a policy | 10,000 steps plus 10 for each byte of the file, and 4,096 bytes of memory plus 64 for each byte of the file (`policy-file.md`, section 8) | p2p-m, every node, and `p2p check` must come to the same verdict (FR-036). `limits.decision_steps` and `limits.decision_memory` apply only to decisions |
 | Next try to load a refused policy | 1 min | FR-052 |
-| Time between two saves | at least 1 s | R2 allows no more |
+| Time between two roots that p2p-m puts into the storage | at least 1 s, for all p2p-m with one database together | R2 allows no more |
+| Time between two looks at the root in the storage, if nothing changes | 5 s | A write that came late, or another p2p-m, can have replaced the root |
+| Longest time of a bundle release | 5 min | A first upload can take long. What is missing then comes with the next one. Nothing is lost |
+| Time that a call of `POST /v1/bundle/release` waits while another call or another p2p-m makes a bundle release | 30 s. Then the answer has the state `000y-503-03` | Most releases take a second or less. The caller sends the request again |
+| Age of the last bundle release before the health check is degraded | 31 s | One late write or one p2p-m that stopped in the middle is no reason for an alarm |
+| Time that a stopped p2p-m waits after somebody deleted the object `root` | 60 s | If another p2p-m still writes there, its root comes back in this time, and the stop stays (`commands.md`, section 3.6) |
+| Connections of each p2p-m to the database | 10 for requests, and one more each for the bundle release, the health check, and a large change | Requests that wait can then never stop the other three. Three p2p-m stay far below the 100 connections that Postgres allows by default |
+| Time for a new connection to the database, and for the read of the health check | 5 s and 2 s | A database that does not answer must not hold up a request for long |
+| Limits of a change in the database | 10 s of waiting for a lock, 10 s without a statement, and with Postgres 17 or newer 30 s for the whole transaction. A large change has no limit of 30 s before it takes its number | Every change locks the same row. A p2p-m that hangs in the middle must not stop the changes of all others |
+| Time after which Postgres ends the transaction of a person who does nothing in it, after a change by hand | 15 s | A forgotten `COMMIT` must not stop everybody else |
 | Memory limit of the Go runtime in p2p-d (`debug.SetMemoryLimit`) | The larger one of 900,000,000 bytes and one and a half (1.5) times the live heap (`/gc/heap/live:bytes` of `runtime/metrics`). The live heap is the one of the last garbage collection, so a larger bundle counts from the next collection on. The node sets the limit at its start, after each new snapshot, and at each call of `pull_bundle`. `GOGC` stays at 100, also if the environment names another value | Without it, the heap grows to two (2) times the live data. SC-011 allows 1 GB, and a real node with its content needed 895 MB at the highest point. The second value keeps a node with a larger bundle from collecting all the time. Two (2) times would have no effect, because the runtime collects there anyway |
-| Deletion of files that nothing names | after 10 min, within 1 h | FR-037 |
+| Deletion of files that nothing names | after 10 min, within 1 h. `clean_storage` works every 10 min | FR-037 |
 | Largest document of a load | 4 GiB | The node checks the admin secret before it reads the body, so this only stops mistakes. A larger one gets the state `0003-400-00`. A load can need up to twenty times its size as memory. While the node reads it, every other load and the work of `pull_bundle` wait. Only someone with the admin secret can cause this |
 | Largest body of a request to p2p-m, except `change_data` | 1 MiB (1,048,576 bytes) | `create_app` needs no credential. A larger body gets the state `400-00` of the operation, and p2p-m stops reading |
 | Largest body of `change_data` | two (2) times `limits.lock_space_per_app`, plus 1 MiB | The same, with the state `000i-400-00`. JSON can write an entry longer than its canonical form |
-| Most entries and keys in one request of `change_data` | 1,000,000 together | A small entry such as `{}` needs much more memory than its text. p2p-m counts them before it decodes the body. More get the state `000i-400-00` |
+| Most entries and keys in one request of `change_data` with `replace_all` | 1,000,000 together | A small entry such as `{}` needs much more memory than its text. p2p-m counts them before it decodes the body. More get the state `000i-400-00` |
+| Most entries and keys in one request of `change_data` without `replace_all` | 100,000 together, and with `all_versions` each of them counts one time for each version that the request covers | Postgres needs about 14 µs to store one entry, and every other change waits meanwhile. 100,000 of them take one to two seconds. A `replace_all` stores its entries before it takes its number, so nobody waits for that. More get the state `000i-400-00` |
+| Longest key of an entry | 2,600 bytes, and each of its parts counts 8 bytes more | An index of Postgres takes no longer key |
 | Most names and values in one request of `change_data`, at every depth | 10,000,000 together | A single entry can hold millions of small values, and each of them needs up to one hundred (100) bytes of memory. p2p-m counts them in the same way. More get the state `000i-400-00` |
 | Most names and values in one request of `create_app` or `create_lock` | 10,000 together | `create_app` needs no credential, and 1 MiB of small pairs needs twenty-eight (28) MiB when it is decoded. p2p-m counts them before it decodes the body. More get the state `400-00` of the operation |
 | Bodies of `change_data` above 1 MiB that p2p-m holds in memory at the same time | 2 | A client that stops in the middle of its body loses its place after 60 s, and a slow client after a maximum of 5 min. Two (2) such clients at the same time hold up the large changes of all others. p2p-m cannot stop someone who does this on purpose, because everybody who reaches p2p-m can create an app. For this reason, let only the network of the company reach p2p-m. A body of 1 MiB or less needs no such place |
 | Bodies of `change_data` above 1 MiB, or with more than 10,000 names and values, that p2p-m decodes and saves at the same time | 1 | Each of them can need much memory. A body of 1 MiB with nothing but empty entries needs 100 MiB. The others wait for one of the two places and for this one. They wait for a maximum of the time that their request has, and then get the state `000i-503-0e` |
-| Changes that p2p-m tries at the same time, before they wait for a save | 2 | A try reads the parts of the data set that it changes, and one part with large entries can have tens of megabytes. The other changes wait for a place, for a maximum of the time that their request has. Then the answer has the short name `not_ready`, and nothing changed |
+| Changes with more than 10,000 rows to write in the database, such as a large `replace_all` or `copy_data`, at the same time | 1 for each p2p-m, with a connection of its own | 1,000,000 entries take 14 to 16 s. p2p-m stores them before the change takes its number, so the small changes go on meanwhile. The others wait for a maximum of the time that their request has. Then a `change_data` gets the state `000i-503-0e`, and a `publish_policy` gets `000f-503-09`. Nothing changed |
+| Tries of one `copy_data` with many entries | 3 | If the source changes during the copy in a way that the copy cannot take over, such as a `replace_all`, p2p-m begins again. After the third try, the answer has the state `000f-503-09`, and nothing changed |
+| Changes that work in the database at the same time | 3 for each p2p-m | Only one of all changes can go on at a time, so more would only take connections away from the reads. The other changes wait for a place, for a maximum of the time that their request has. Then the answer has the short name `not_ready`, and nothing changed |
 | Contracts above 64 KiB that p2p-m decodes and checks at the same time | 1 for `share_policy`, and 1 for `publish_policy` | While p2p-m decodes a contract, it can need thirty times the size of its text, and also for a contract that it then refuses. The others wait, for a maximum of the time that their request has. Then the answer has the short name `not_ready`, and nothing changed. A smaller contract never waits |
-| Reads of a data set with a part above 1 MiB at the same time | 4 | The same. The others wait for a place, for a maximum of the time that their request has, and then get the state `000h-503-05`. A client that stops reading loses its place after 60 s, and a slow one after 5 min. A data set with smaller parts needs no place |
+| Reads of a data set with more than 1 MiB at the same time | 4 | p2p-m reads all entries into its memory before it answers, so that a slow reader holds no transaction in the database. The others wait for a place, for a maximum of the time that their request has, and then get the state `000h-503-05` with the text `Other reads of large data sets are not done yet. Try again later.` A client that stops reading loses its place after 60 s, and a slow one after 5 min. A smaller data set needs no place |
 | Time for the header of a request | 5 s for p2p-d, 10 s for p2p-m | A client that sends nothing must not hold a connection. After this time, the service closes it. A part of a header gets a plain 408 before that. A connection on which no byte of a request ever arrived gets no answer, because a client that connects early could take it for the answer to its first question. Such a client sends its question again on a new connection. The time runs from the end of the TLS handshake, which has the same time for itself and gets no answer after it, and on an open connection from the first byte of the next request. Before the service closes a connection after an answer, it reads and discards what the client still sends for a maximum of 500 ms. Otherwise the answer can get lost. This holds for every answer that closes the connection, also for a plain 400, 408, or 431 |
 | Time for the body of a request | For a question to p2p-d, what the header left of its 5 s, so both have 5 s together. 5 min for p2p-m, none for a load | The same. After this time, the answer has the state `400-00` of the operation, and the service closes the connection. If no byte of the body arrived, the answer has no state (`credentials.md`, section 9) |
 | Time in which a client must take the next 64 KiB of an answer, both services | 60 s | A client that does not read must not hold a connection, or one of the places for large reads of p2p-m |
 | Time in which a client must send the next 64 KiB of a load (`load_bundle`), or of a body of `change_data` that has one of the two places in memory | 60 s | A load has no limit for its whole body, and a body of `change_data` keeps its 5 min. A client that stops sending must not hold up every later load, or the large changes of others |
 | Largest header of a request, with its first line, both services | 8,192 bytes | A larger one gets a plain 431 |
-| Time for an answer of p2p-m at `listen`, from the end of the body to the last byte of the answer | 5 min | A slow reader keeps the files of an old state. After this time, p2p-m ends the context of the request and releases the state. It closes the connection, but a request in a save gets its answer first. An early upload then ends, and so does a change that no save has taken yet. Nothing changes. A change that a save already took goes on to its end, also if this request leads the save. Its files stay protected until then. The reader of an answer that comes after the 5 min has 60 s for it. `storage-format.md`, section 8.1, says which requests wait for the end of the save. An operation at `local_listen` has no such limit, because it goes on to its own end |
+| Time for an answer of p2p-m at `listen`, from the end of the body to the last byte of the answer | 5 min | A slow reader keeps the entries that it reads in memory. After this time, p2p-m ends the context of the request and closes the connection. A change that waits, or that the database has not completed yet, then ends, and nothing changes. If the database completes it at this moment, the request gets its answer first. The reader of an answer that comes after the 5 min has 60 s for it. An operation at `local_listen` has no such limit, because it goes on to its own end |
 | Time that a connection can stay open without a request, both services | 60 s, from the end of the last answer. A client without a valid credential gets no second request (`credentials.md`, section 4) | The guard keeps an idle connection for 30 s (`guard.md`, section 13). If the service closed it earlier, a question could meet a connection that is just closing |
 | Open connections, both services | no limit | Each one needs about 54 KB of memory. With a limit, a stranger could fill all places and keep out the apps. So let only the network of the apps reach a node, only the network of the company reach p2p-m, and give the container memory beyond the bundle |
 | Address form for the bucket | path style, `https://<endpoint>/<bucket>/<folder>/<object>` | It works with R2, S3, and the test server |
@@ -496,20 +515,20 @@ type Limits struct {
 package internalconfig
 
 type Config struct {
-	Bundle, OwnPart    Place
-	SigningKeyFile     string
-	CheckKeys          []ed25519.PublicKey
-	Environment        string
-	CertificateFile    string
-	CertificateKeyFile string
-	Listen             netip.AddrPort
-	LocalListen        netip.AddrPort
-	DataFolder         string
-	ChangeLog          string
-	ChangeLogTokenFile string
-	LogLevel           string
-	CompareInterval    time.Duration
-	Limits             Limits
+	Bundle               Place
+	Database             string
+	DatabasePasswordFile string
+	SigningKeyFile       string
+	CheckKeys            []ed25519.PublicKey
+	Environment          string
+	CertificateFile      string
+	CertificateKeyFile   string
+	Listen               netip.AddrPort
+	LocalListen          netip.AddrPort
+	ChangeLog            string
+	ChangeLogTokenFile   string
+	LogLevel             string
+	Limits               Limits
 }
 
 type Place struct {
@@ -526,4 +545,4 @@ type Limits struct {
 }
 ```
 
-An empty text in `CredentialsFile`, `AdminSecretFile`, `RecordsTokenFile`, or `ChangeLogTokenFile` means that the setting is not in the file. `Records` and `ChangeLog` hold the text from the file: `stdout`, a path, or an address. `LogLevel` is one of the four words.
+An empty text in `CredentialsFile`, `DatabasePasswordFile`, `AdminSecretFile`, `RecordsTokenFile`, or `ChangeLogTokenFile` means that the setting is not in the file. `Database` holds the address from the file, with `sslmode=verify-full` if it names no `sslmode`. `Records` and `ChangeLog` hold the text from the file: `stdout`, a path, or an address. `LogLevel` is one of the four words.

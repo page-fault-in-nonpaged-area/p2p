@@ -5,7 +5,7 @@ This document fixes the form of every secret, pass, and key, who accepts it, whe
 - Sources: FR-014, FR-016 to FR-020, FR-041, FR-044 to FR-047, FR-055 to FR-058, FR-060, FR-062, FR-065, and both API files. If this text and an API file disagree, the API file wins.
 - State codes are short here. `000a-403-03` means `<environment>/p-p2pm-000a-403-03`.
 - Words such as `bad_request` and `not_proven` name the cause of a state code, as `x-causes` in the API files. An answer does not hold them. It has only `message` and `state`, and a program decides from the state code.
-- `commands.md` owns the words, options, and texts of the commands. `config.md` owns the settings, the forms of the files, and the texts in `problems`. The document about the storage owns the places of the fields. This document says what they must hold.
+- `commands.md` owns the words, options, and texts of the commands. `config.md` owns the settings, the forms of the files, and the texts in `problems`. `database.sql` owns the columns for the digests, and `storage-format.md` owns the fields of the bundle. This document says what they must hold.
 
 ## 1. Forms
 
@@ -48,7 +48,7 @@ All examples here are for tests only. Everybody knows them.
 | Secret of an app | p2p-m, in `create_app` | 32 bytes from `crypto/rand`. The answer shows it one (1) time (FR-028). |
 | App pass, data pass, publish pass | The team, with `p2p pass app`, `p2p pass data`, or `p2p pass publish`. No contact with p2p-m (FR-017, FR-041, FR-062). | HKDF, see below |
 | Digests of the three (3) passes | p2p-m, in `create_app`, from the secret that it just made | HKDF, then SHA-256. A pass thus works before anyone uses the secret. |
-| Master key | `p2p-m init` and `p2p-m master-key`, only on the host of p2p-m (FR-047) | 32 bytes from `crypto/rand`. The command shows it one (1) time, after the save succeeded. |
+| Master key | `p2p-m init` and `p2p-m master-key`, only on the host of p2p-m (FR-047) | 32 bytes from `crypto/rand`. The command shows it one (1) time, after the database has its digest. |
 | Admin secret | `p2p admin-secret` (FR-018) | 32 bytes from `crypto/rand` |
 | Credentials for a standalone node | `p2p credentials` (FR-018) | It makes a secret, derives the app pass and its digest, and forgets the secret. A standalone node has no use for a secret. The pass goes into a file, and `app` with `pass_digest` goes to standard output. |
 | Signing key and check key | `p2p signing-key` | 32 bytes from `crypto/rand` as the seed, then `ed25519.NewKeyFromSeed` |
@@ -63,7 +63,7 @@ pass = prefix + base64url(HKDF-SHA256(ikm, salt, info, 32 bytes))
 - There is no salt. In Go this is `hkdf.Key(sha256.New, ikm, nil, info, 32)`.
 - `info` is ASCII, without a line break: `p2p app pass v1`, `p2p data pass v1`, or `p2p publish pass v1`.
 - The same secret always gives the same pass. A new pass therefore never ends an old one.
-- A pass is never a plain SHA-256 of the secret. p2p-m stores that value, so a copy of its storage would then hold passes that work.
+- A pass is never a plain SHA-256 of the secret. p2p-m stores that value, so a copy of its database would then hold passes that work.
 
 What `p2p credentials` gives, for the bundle document of a standalone node:
 
@@ -79,16 +79,17 @@ A command reads a secret only from standard input or from a file, never from an 
 
 | Place | What it holds | What it never holds |
 |---|---|---|
-| Own part of p2p-m, for each app | `secret_digest`, `app_pass_digest`, `data_pass_digest`, `publish_pass_digest` | the secret or a pass |
-| Own part of p2p-m, one (1) time | `master_key_digest` | the master key |
+| Database of p2p-m, table `apps`, for each app | `secret_digest`, `app_pass_digest`, `data_pass_digest`, `publish_pass_digest` | the secret or a pass |
+| Database of p2p-m, table `installation`, one (1) time | `master_key_digest` | the master key |
 | Bundle, for each app | `pass_digest`, which equals `app_pass_digest` | the other digests, and anything about the master key (FR-019, FR-047) |
 | Memory of a node | the digests of all app passes, and the digest of its own admin secret | |
 | Files on the hosts | see section 7 | |
 
-- The digest of the master key is in the own part, so that p2p-m on a new host still knows it.
+- In the database, a digest is 32 bytes and not a text in hexadecimal characters.
 - Nobody can use a digest as a credential. A service hashes what it receives, so a digest in the header has a wrong form.
-- A deleted app leaves no digest. Its secret then gets the same answer as a secret that never existed.
-- The own part also holds a key that makes the check value of revisions. It is not a credential. The document about the storage owns its form.
+- **Whoever can write to the database decides.** With a digest of an own secret in `apps`, a person has all the rights of this app (`database.md`).
+- A deleted app leaves no digest in any table. Its secret then gets the same answer as a secret that never existed.
+- The table `installation` also holds `revision_key`, which makes the check value of revisions. It is not a credential. `storage-format.md`, section 7.3, owns its use.
 
 **No secret in any text.** Logs, records, errors, and health checks hold the kind (`data_pass`) and the ID of the app, never a credential and never a digest.
 - `credential.Hide` is the only function that hides a credential in a text (section 12). Every text from a request goes through it before it goes into a message, a log, or a record.
@@ -107,7 +108,7 @@ The header has this form: `Authorization: Bearer p2p_ap_xHJj-pAQouAQMIL3BSd_tljR
 
 | Service | Compared with | How |
 |---|---|---|
-| p2p-m, secrets and passes | a map from digest to app and kind | one (1) lookup with all 32 bytes |
+| p2p-m, secrets and passes | the digests in the table `apps` | one (1) lookup with all 32 bytes |
 | p2p-m, master key | `master_key_digest` | `subtle.ConstantTimeCompare` |
 | p2p-d, app pass | a map from digest to app, part of the snapshot | one (1) lookup with all 32 bytes |
 | p2p-d, admin secret | the digest of the file content | `subtle.ConstantTimeCompare` |
@@ -183,19 +184,19 @@ The Go package accepts only a text with the prefix `p2p_ap_` and the right form.
 
 | Credential | Ends when | How fast |
 |---|---|---|
-| Secret of an app, data pass, publish pass | someone deletes the app (FR-044) | with the save of the deletion |
+| Secret of an app, data pass, publish pass | someone deletes the app (FR-044) | as soon as the database has the deletion, in every p2p-m |
 | App pass | someone deletes the app | when a node takes over the bundle with the deletion. A cut-off node accepts it without a time limit (FR-053), and so does a node that no scheduler calls. |
 | App pass on a standalone node | someone loads a document without its digest | with the load |
-| Master key | `p2p-m master-key` makes a new one | with the save of the new digest |
+| Master key | `p2p-m master-key` makes a new one | as soon as the database has the new digest, in every p2p-m |
 | Admin secret | its file on the host has other content | with the next dump or load |
 | Signing key | its check key is gone from every node and from p2p-m | with the restart of each of them (section 8) |
 
 Nothing expires by time. Only certificates do.
 
 **Master key.** `commands.md` has the steps of `p2p-m master-key`. These rules follow from it:
-- The team stops `p2p-m serve` first, because both use the same file lock. No running p2p-m can then accept the old key after the save. The nodes go on.
-- The new digest is a save as any other, with the next number, and the log gets the record "master key replaced" (FR-047).
-- After someone takes over a backup, the old master key and all apps from the time of the backup are back. Always run `p2p-m master-key` after that. Delete each app again that someone deleted since the backup.
+- It runs beside `p2p-m serve`. Every request reads the digest from the database, so no p2p-m accepts the old key after that.
+- The new digest is a change as any other, with the next number, and the log gets the record "master key replaced" (FR-047).
+- After someone restores a backup of the database, the old master key and all apps from the time of the backup are back. Always run `p2p-m master-key` after that. Delete each app again that someone deleted since the backup.
 
 ## 7. Files with secrets
 
@@ -207,7 +208,8 @@ Nothing expires by time. Only certificates do.
 |---|---|---|---|
 | p2p-d | `admin_secret_file` | one (1) admin secret | The node refuses every dump and load. It does not keep the old admin secret. |
 | p2p-d | `bundle.credentials_file` | a key that can only read | It keeps the last key that worked. |
-| p2p-m | `bundle.credentials_file`, `own_part.credentials_file` | keys that can read, list, write, and delete | It keeps the last key that worked. |
+| p2p-m | `bundle.credentials_file` | a key that can read, list, write, and delete | It keeps the last key that worked. |
+| p2p-m | `database_password_file` | the password of its user of the database | Open connections go on. A new connection uses the last usable content. |
 | p2p-d | `records_token_file` | the token for the place that receives decision records | It keeps the last token that worked. |
 | p2p-m | `change_log_token_file` | the token for the place that receives the log of changes | It keeps the last token that worked. |
 | p2p-m | `signing_key_file` | the signing key | It keeps the last key. |
@@ -222,9 +224,9 @@ In each of these cases the service is degraded (FR-058). At its start, a service
 | `objectstore` of p2p-d | the key for the storage |
 | `hostfiles` of p2p-d | the certificate with its private key, and the admin secret |
 | `recordlog` of p2p-d | the token for the decision records |
-| `objectstore`, which p2p-m shares with p2p-d | the keys for the two places of the storage |
+| `objectstore`, which p2p-m shares with p2p-d | the key for the storage |
 | `hostfiles` of p2p-m | the certificate with its private key |
-| `state` of p2p-m | the signing key, and the token for the log of changes. No request carries a secret into a save. |
+| `state` of p2p-m | the signing key, the token for the log of changes, and the password of the database. No request carries a secret into the database. |
 
 Rules for every repository that reads such a file:
 - Look at each file and open it by its path every time. Mounted secrets are often changed by a new link, and an open file would stay the old one.
@@ -235,9 +237,9 @@ Rules for every repository that reads such a file:
 - Compare the SHA-256 of the content with that of the content in use. If both are the same, the service keeps what it uses, and drops a newer key for the storage that did not work. A refused newer key is thus dropped when the old content comes back.
 - A key for the storage that got 401 or 403 is tried again with the first request after the next look at the file (`config.md`, section 7).
 - A file with one (1) credential of p2p can have one (1) line break (`\n` or `\r\n`) at its end. Remove only this one. Then do the form check of section 1. A space, a second line break, or a byte order mark makes the file wrong.
-- A token for records is not a credential of p2p, so section 1 does not apply to it. `config.md`, section 6, has its form.
+- A token for records and the password of the database are not credentials of p2p, so section 1 does not apply to them. `config.md`, section 6, has their forms.
 - `p2p-d` always reads `admin_secret_file` at each dump and each load, also if the last look is less than a second ago. Each dump and each load compares only with what it read itself. A new admin secret thus replaces the old one at once (FR-014).
-- A new storage key counts as working when the storage answers 200, 204, 304, 412, or 404 with the code `NoSuchKey` to it. Every other answer, such as 429, 5xx, or a timeout, proves nothing.
+- A new storage key counts as working when the storage answers 200, 204, 304, or 404 with the code `NoSuchKey` to it. Every other answer, such as 429, 5xx, or a timeout, proves nothing.
   - Until the new key works, the last key that worked stays in memory. A request that gets 401 or 403 with the new key then goes out one (1) more time with the last key that worked (`config.md`, section 7).
   - Example: sixty-four (64) requests go out with a wrong new key. One gets 503, and the others get 403. The new key does not count as working, and the old key stays.
 
@@ -249,11 +251,12 @@ Rules for every repository that reads such a file:
 |---|---|
 | app to p2p-d, client to p2p-m | the certificate of the service against the roots of its host, and the name in the address |
 | p2p-d to the storage, p2p-m to the storage | the same |
+| p2p-m to its database | the same, unless the address in the setting `database` says something else (`config.md`) |
 
 - The public port of p2p-d and p2p-m always has TLS. Only the local port of section 5 has none. An address of the storage or of a node must begin with `https://`.
 - TLS 1.2 is the lowest version, for both sides. Everything else stays at the defaults of Go 1.26.
 - Both services offer only HTTP/1.1.
-- No setting and no option switches the check of a certificate off. `InsecureSkipVerify` is nowhere in the code, also not in tests. A test gives its own root.
+- Only `sslmode` in the address of the database can switch the check of a certificate off. No other setting and no option can. `InsecureSkipVerify` is nowhere in the code, also not in tests. A test gives its own root.
 - A company with its own root puts it into the roots of the host. A process reads them one (1) time, so a new root needs a restart.
 - No client of p2p follows a redirect, because it could carry the credential to another place. For the guard, a redirect is "no decision".
 - p2p asks no client for a certificate. The credential in the header is the only proof.
@@ -273,13 +276,12 @@ Rules for every repository that reads such a file:
 
 `check_keys` is in the config files, and a service reads them only at its start. The steps 1, 3, and 4 therefore need restarts, one (1) service after the other.
 1. Add the new check key as the second one on every node and on p2p-m. Restart them.
-2. Note `bundle` in the health check of p2p-m. Then replace the content of `signing_key_file`. p2p-m saves both parts with the new key under the next number, also without a change. Wait for two (2) times `compare_interval`, and for at least two (2) minutes. If the health check of p2p-m then shows no problem with the storage, the signing key, or the scheduler, and `bundle` is higher than before, note this number. Reason for the two (2) minutes: the health check shows a dead scheduler only after sixty (60) seconds.
+2. Replace the content of `signing_key_file` for every p2p-m. Wait until each p2p-m wrote the line `A file with a secret was read again.` with `signing_key_file` into its log. Then call `POST /v1/bundle/release` until the answer is 200, and note `bundle` of this answer. Go on only if the health check of every p2p-m then shows no problem with the signing key. p2p-m signs a new root with the new key under the next number, also without a change.
 3. When a node has shown this number or a higher one for at least one (1) minute, and has no problem with its bundle, remove the old check key from it, and restart it. Reason for the minute: a node uses a new bundle shortly before it saves it.
 4. Remove the old check key from p2p-m, and restart it.
-5. Make a new backup.
 
-- p2p-m does this save at a call of `compare_state`, also if no comparison is due, if the signature of at least one (1) of the two roots does not belong to the present signing key (`storage-format.md`, section 8.9).
-- A save takes the signing key one (1) time, at its beginning, and signs both roots with it. Otherwise the file can change in between, and the root of the bundle keeps the old signature.
+- The next bundle release does this, if the present signing key did not sign the newest root (`storage-format.md`, section 8.9). An answer 200 of `POST /v1/bundle/release` means that the own signing key signed the root in the storage.
+- While several p2p-m have different keys, they can sign in turns. The step 2 therefore waits for every p2p-m.
 - A signature counts if one (1) of the check keys accepts it. The field `keyid` decides nothing.
 - Each installation has its own signing key. A node never has one.
 - After a leak, the order is the same. Until step 3, a node still accepts what the thief signs.
@@ -302,29 +304,29 @@ These rules stand outside the steps, and hold for p2p-d and p2p-m.
 
 | Step | Question | Answer if not |
 |---|---|---|
-| 1 | Is p2p-m ready, and equal to the storage (FR-056)? | 503 `not_ready` |
+| 1 | Is p2p-m ready? It is not if its database does not answer, if the tables come from a newer release, if there is no installation, or if it stopped (`storage-format.md`, section 8.5) | 503 `not_ready` |
 | 2 | Does the credential pass section 4? | 401 `not_proven` |
 | 3 | Does the operation accept this kind? | 403 `not_allowed`, case "kind" |
 | 4 | Does the whole request have the right form: IDs, query, body? For a deletion: are query and body absent? | 400 `bad_request` |
 | 5 | Can this credential do this with this app, lock, or shared policy? | 403 `not_allowed`, or 404 `not_found` as section 10 says |
 | 6 | Is everything else there that the request names, such as the version or the data set? | 404 `not_found` |
 | 7 | Do the content and the state allow it? | 409 or 422 |
-| 8 | At the save: are the steps 2, 5, 6, and 7 still true? | the same codes as there |
-| 9 | Did the storage save it? | 503 `not_ready`, or 504 `outcome_unknown` |
+| 8 | When the change has its number: are the steps 2, 5, 6, and 7 still true? | the same codes as there |
+| 9 | Did the database save it? | 503 `not_ready` if it surely did not, or 504 `outcome_unknown` if nobody knows |
 
-- Step 1 comes before the credential. p2p-m could otherwise accept the secret of an app that someone has deleted (FR-056).
+- Step 1 comes before the credential. Reason: a p2p-m that stopped has perhaps an older database, and could otherwise accept the secret of an app that someone has deleted (FR-056).
 - **The command does all steps, also the first ones. The port only passes values on.** It gives the command the values of the headers as they are, the query, the content type, and the body as a reader that nobody has read. The command proves the caller before it reads the body, so it reads the body only in step 4.
-- If nobody calls `compare_state`, step 1 also makes the comparison that is too old (`storage-format.md`, section 8.5).
-- Before each save, p2p-m also does step 1 again, because FR-056 asks for the comparison there.
+- No step waits for the storage. A success means that the database has the change (FR-049).
 - A read uses one (1) state from step 2 to its answer, and has no steps 8 and 9.
 
 **The form of a request** (step 4). Every mistake here is `bad_request`, with the case `400-00` of the operation.
 - An unknown parameter is a mistake. So is a parameter that is there two (2) times, except `key` of `read_data`.
 - `pending` and `confirm` accept exactly `true` and `false`. Everything else is a mistake, also `1`, `True`, and an empty text.
 - An empty value of `after`, `lock`, `app`, or `copied_from` is a mistake. `copied_from` accepts the ID of a shared policy, the ID of an app, or the name of a built-in policy, such as `caller_listed/1`. Another form is a mistake.
+- A name, a description, a reason, a key or a text of the metadata, and a key of an entry must not have the character U+0000. The same holds for the parameters `after`, `search`, and `key`. A value of an entry can have it.
 - `key` of `read_data` compares complete texts from the start of the key. Example: `?key=acme&key=42`. More texts than the contract has, or an empty text, fit no entry. The answer is `000h-200-01` with an empty list and the revision.
-- A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together. A body of `change_data` also has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth.
-- **The answer of `read_data` leaves p2p-m part by part**, as chunks, so that a large data set does not fill the memory. If p2p-m cannot read a part after the answer began, it cuts the connection, and the JSON has no end. A client that takes more than five (5) minutes for the whole answer is cut off in the same way. After the last part, p2p-m closes the connection. A client with HTTP/1.0 gets the bare document, and the closed connection is its end.
+- A body has a maximum of 1 MiB (1,048,576 bytes). For `change_data`, the maximum is two (2) times `limits.lock_space_per_app`, plus 1 MiB. p2p-m stops reading a longer body. This also holds for the two (2) forms below, with all their parts together. A body of `change_data` also has a maximum of 1,000,000 entries and keys together, and of 10,000,000 names and values at every depth. Without `replace_all`, the entries and keys times the versions that the change covers have a maximum of 100,000 (`data-model.md`, section 16).
+- **The answer of `read_data` leaves p2p-m part by part**, as chunks. p2p-m reads all entries from the database before the answer begins, so that a slow client holds up nothing there. If p2p-m must stop after the answer began, it cuts the connection, and the JSON has no end. A client that takes more than five (5) minutes for the whole answer is cut off in the same way. After the last part, p2p-m closes the connection. A client with HTTP/1.0 gets the bare document, and the closed connection is its end.
 
 **The form of `publish_policy` and `share_policy`** is `multipart/form-data`. Another content type is a mistake, and so is everything that this table calls a mistake.
 
@@ -352,17 +354,17 @@ Example: a form with `description`, `built_in=caller_listed/1`, and `copy_data=y
 | `change_data` | `000i-422-07`, `000i-409-06`, `000i-422-08`, and `000i-409-05` last, because `needs_confirm` means that everything else is right |
 | `set_current_version` | nothing to change (`000p-200-02`), then `000p-409-08` |
 
-**The check at the save (FR-045)**
+**The check when the change has its number (FR-045)**
 1. The app of the credential must still be there. Otherwise 401.
-2. If the right comes from the access to a lock, the counter of this pair of app and lock must be the same as at step 2, before p2p-m read the body. Otherwise the answer is the 403 for a missing right, also if someone gave the access back in between.
-3. The save repeats the steps 5 to 7 against the state of that moment.
+2. If the right comes from the access to a lock, the access must still be enough, and `since` in `associations` must not be higher than the number of the newest change at step 2, before p2p-m read the body. Otherwise the answer is the 403 for a missing right, also if someone gave the access back in between.
+3. p2p-m repeats the steps 5 to 7 against the state of that moment.
 
-- One (1) request leads a save, and also saves the changes of other requests. The save checks each change with the `Caller` and the `Right` of its own request, never with those of the leading request. If the change of the leading request is refused, this request still saves the changes of the others.
-- The command reads the counter at step 2, and puts it into `Right` (section 12). It never takes it from a later state. Only the save reads the counter of its own moment, and compares the two (2). Reason: the access can end and come back while the body arrives.
-- The counter goes up each time that someone lowers or ends the access. It is only in memory, because no request outlives a restart. It stays when the association ends.
-- An app needs no counter, because a deleted app never comes back.
+- Changes happen one after the other, for all p2p-m together. Nothing can change between this check and the end of the change.
+- The command reads the number of the newest change at step 2, and puts it into `Right` (section 12). It never takes it from a later state. Reason: the access can end and come back while the body arrives.
+- `since` is the number of the change that gave the access, or that last lowered it. A higher access keeps `since`. After an end, the access that someone gives back has a new `since`.
+- An app needs no such number, because a deleted app never comes back.
 - Rule 2 does not apply when an app asks for access or ends its own access, because this needs no right.
-- For the master key, the save compares the digest again. If it differs, the answer is 401. Section 12 has the types.
+- For the master key, p2p-m compares the digest again. If it differs, the answer is 401. Section 12 has the types.
 
 ### Codes of each step
 
@@ -663,8 +665,8 @@ type Right struct {
 - `Hide` does the replacement of section 3. No other package has a function for this.
 - The package does not import `regexp`, because the domain must not. `Parse`, `FromHeader`, and `Hide` look at the characters themselves. Their result is exactly the one of the expressions in the sections 1 and 3, for every text.
 - `NewSigningKey` gives the text `p2p_sk_...` and the check key. `ParseSigningKey` does the form check with the prefix `p2p_sk_`. `Parse` refuses this prefix, so that no signing key can become a credential.
-- **The caller goes with the change from the command to the save.** The command makes `Caller` at step 2 of section 9, from the values of the header. Its input has no types of the domain, because a port does not import the domain. `App` is empty for the master key. `create_app` makes a `Caller` with the kind `none` and nothing else.
-- **`Right` goes from the command to the save**, if the right comes from the access to a lock. `Counter` is the value that the command read at step 2 of section 9. Example: `Right{App: "app_k3v9q2m7", Lock: "lock_b7x4t1n8", Counter: 3}`.
-- The save looks up `Caller.Digest` again, except for the kind `none`. If it no longer belongs to this app or to the master key, the answer is 401. Then it compares `Right.Counter`.
+- **The caller goes with the change from the command to the database.** The command makes `Caller` at step 2 of section 9, from the values of the header. Its input has no types of the domain, because a port does not import the domain. `App` is empty for the master key. `create_app` makes a `Caller` with the kind `none` and nothing else.
+- **`Right` goes the same way**, if the right comes from the access to a lock. `Counter` is the number of the newest change that the command read at step 2 of section 9. Example: `Right{App: "app_k3v9q2m7", Lock: "lock_b7x4t1n8", Counter: 4711}`.
+- When the change has its number, p2p-m looks up `Caller.Digest` again, except for the kind `none`. If it does not belong to this app or to the master key any more, the answer is 401. Then it compares `since` with `Right.Counter`.
 - `Caller.Digest` never goes into a log or a record. A record takes `Kind` and `App`.
 - The guard is a module of its own, so it has its own copy of the form check for `p2p_ap_`. Its test uses the vectors.

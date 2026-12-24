@@ -49,6 +49,9 @@ These decisions are settled. Everything else in this document follows from them,
 - Every node has a config file. It starts with how often the node looks for a bundle, and where (FR-058).
 - In memory, a data set is one (1) compact block. See [The form in memory](#the-form-in-memory).
 - Nothing runs in the background. A scheduler in the container calls the periodic work over a port of the program (FR-065).
+- p2p-m keeps its state in Postgres, so that several p2p-m can run at the same time. The tables are normal ones, and a person can repair them with SQL. See [p2p-m on Postgres](#p2p-m-on-postgres).
+- A bundle goes into the storage at intervals, or when someone asks for it over the API. Every storage that speaks S3 in the usual way must work.
+- About 100 requests each second are enough for p2p-m.
 
 **The form of the APIs**
 
@@ -250,19 +253,19 @@ A warning asks for trust in a team today. It does not cover later changes or a s
 
 **p2p-m keeps no earlier entries.** They may give access that was removed since. The cost is that wrong data cannot be undone, even with the master key. The right data has to be published again, and normally only its owner has it.
 
-**p2p-m saves every change in the storage before it acknowledges it.** The storage therefore holds everything that p2p-m needs, and a new host can start from it. The price is that p2p-m answers nothing while the storage is down, not even requests that only read. It could be an old copy that does not know which apps are deleted and which access has ended.
+**p2p-m saves every change in the storage before it acknowledges it.** The storage therefore holds everything that p2p-m needs, and a new host can start from it. The price is that p2p-m answers nothing while the storage is down, not even requests that only read. It could be an old copy that does not know which apps are deleted and which access has ended. **Replaced on 2026-12-24:** p2p-m acknowledges a change as soon as its database has it. See [Postgres in place of the own part](#postgres-in-place-of-the-own-part) and [the bundle release](#the-bundle-release-at-intervals-and-with-a-request).
 
-**If p2p-m and the storage differ, a person decides which side counts.** Neither side is always right. A p2p-m that was restored from a backup has forgotten the latest removals and deleted apps, and the storage still knows them. But a thief or a mistake can put an older state into the storage, and then only p2p-m and the nodes know better. Earlier drafts had five cases in which p2p-m decided alone, waited for a confirmation, or waited for a new series. One rule and two commands on the host are easier to get right in the middle of an outage. The price is that nobody can change anything until a person has acted. Decisions go on. A crash in the middle of a change needs no person, because p2p-m knows what it was about to save. If someone else has changed the storage since, a person decides here too. Otherwise an old host that comes back could undo what its replacement has done.
+**If p2p-m and the storage differ, a person decides which side counts.** Neither side is always right. A p2p-m that was restored from a backup has forgotten the latest removals and deleted apps, and the storage still knows them. But a thief or a mistake can put an older state into the storage, and then only p2p-m and the nodes know better. Earlier drafts had five cases in which p2p-m decided alone, waited for a confirmation, or waited for a new series. One rule and two commands on the host are easier to get right in the middle of an outage. The price is that nobody can change anything until a person has acted. Decisions go on. A crash in the middle of a change needs no person, because p2p-m knows what it was about to save. If someone else has changed the storage since, a person decides here too. Otherwise an old host that comes back could undo what its replacement has done. **Replaced in part on 2026-12-24:** a person still decides about a bundle that p2p-m did not make. An older bundle of its own, or a missing one, needs no person any more, and the two commands are gone. See [p2p-m stops if the storage has another bundle](#p2p-m-stops-if-the-storage-has-another-bundle).
 
-**After a loss, only p2p-m's own part of the storage counts.** It holds everything, and the bundle can be made from it again. So a bundle that is missing, old or half written never stops the team. The command shows the number of exactly this part, and a person compares it with the nodes. Each part has a valid signature of its own, so someone who can write to the storage could put back an older copy of one part only. If the command showed the number of the bundle, nobody would notice, and the secret of a deleted app would work again.
+**After a loss, only p2p-m's own part of the storage counts.** It holds everything, and the bundle can be made from it again. So a bundle that is missing, old or half written never stops the team. The command shows the number of exactly this part, and a person compares it with the nodes. Each part has a valid signature of its own, so someone who can write to the storage could put back an older copy of one part only. If the command showed the number of the bundle, nobody would notice, and the secret of a deleted app would work again. **Replaced on 2026-12-24:** the storage has no own part of p2p-m any more. The database counts. See [Postgres in place of the own part](#postgres-in-place-of-the-own-part).
 
-**After a restore from a backup, p2p-m skips version numbers.** p2p-m gives the numbers, so an older copy would give a number again that a node already has for another policy. An app that names this number would then get a policy that its team has never seen. The person who runs the command therefore says which bundle number the nodes show. If the nodes are ahead, p2p-m leaves out the next 100 numbers of every lock (FR-056). The price is that versions from after the backup are lost. Their teams publish them again, and their apps name the new numbers.
+**After a restore from a backup, p2p-m skips version numbers.** p2p-m gives the numbers, so an older copy would give a number again that a node already has for another policy. An app that names this number would then get a policy that its team has never seen. The person who runs the command therefore says which bundle number the nodes show. If the nodes are ahead, p2p-m leaves out the next 100 numbers of every lock (FR-056). The price is that versions from after the backup are lost. Their teams publish them again, and their apps name the new numbers. **Replaced in part on 2026-12-24:** p2p-m still leaves out 100 numbers, but with every new series, and nobody has to say a number. See [p2p-m stops if the storage has another bundle](#p2p-m-stops-if-the-storage-has-another-bundle).
 
 **The changes go into a log, and no call reads it.** Earlier drafts kept a change record in the storage and showed each team its part of it. The project owner wanted only the health check to remain of the operations about p2p-m itself. p2p-m therefore sends every accepted change to a place that the team that runs p2p chooses (FR-048). The storage then has nothing that grows for ever. The price is that an owner cannot look up who changed the lock. The owner has to ask the team that runs p2p. If that team loses the log, p2p has no second copy.
 
 **Every installation has an ID, and a node stays with the installation it knows.** If p2p-m and the storage are both lost and someone sets up p2p-m before the backup is back, the new and empty state would otherwise reach every node within seconds and replace the last good copy.
 
-**The storage must be able to refuse a write.** If two copies of p2p-m run by mistake, one could otherwise undo a removal that the other has acknowledged. S3 and R2 can do this, but not every service that speaks the S3 protocol can.
+**The storage must be able to refuse a write.** If two copies of p2p-m run by mistake, one could otherwise undo a removal that the other has acknowledged. S3 and R2 can do this, but not every service that speaks the S3 protocol can. **Replaced on 2026-12-24:** no write of p2p-m has a condition. See [No write with a condition](#no-write-with-a-condition).
 
 **A node gets its bundle from the storage or from a person, never from both.** The project owner wants a node to pull from R2 or S3, and to update or dump its bundle when it sees the admin secret. On a node that pulls, the next pull would replace whatever a person had loaded, or that person could bypass p2p-m. So such a node can be dumped, but it refuses a load. A node without storage takes the bundle that someone loads. It checks no signature, because it has no p2p-m to sign for it. It trusts whoever holds its admin secret.
 
@@ -272,11 +275,11 @@ A warning asks for trust in a team today. It does not cover later changes or a s
 
 **Every node holds every lock.** Sending each node only what it needs would require knowing which apps use which node.
 
-**Bundles are signed, not only hashed.** A SHA-256 shows that a file was damaged. But whoever can write to the storage can also write a new policy and its matching SHA-256. So p2p-m signs the list of hashes, and nodes hold only the key for checking. It signs its own part of the storage too, because otherwise someone could plant an app of their own there and make it the owner of a lock. A stolen key to the storage can then stop changes from arriving, but cannot change a lock. OPA offers the same, as an option ([signing](https://github.com/open-policy-agent/opa/blob/v1.23.3/docs/docs/management-bundles/index.md?plain=1#L536-L547)). One gap remains: someone who can write to the storage can put back an older bundle, and a brand-new node cannot know that it is old.
+**Bundles are signed, not only hashed.** A SHA-256 shows that a file was damaged. But whoever can write to the storage can also write a new policy and its matching SHA-256. So p2p-m signs the list of hashes, and nodes hold only the key for checking. It signs its own part of the storage too, because otherwise someone could plant an app of their own there and make it the owner of a lock. A stolen key to the storage can then stop changes from arriving, but cannot change a lock. OPA offers the same, as an option ([signing](https://github.com/open-policy-agent/opa/blob/v1.23.3/docs/docs/management-bundles/index.md?plain=1#L536-L547)). One gap remains: someone who can write to the storage can put back an older bundle, and a brand-new node cannot know that it is old. **Since 2026-12-24** there is no own part in the storage, so p2p-m signs only the bundle. The tables in the database have no signature. See [No chain and no signed rows](#no-chain-and-no-signed-rows).
 
 ### No work in the background
 
-**A program does something only because a request arrives, because it starts, or because it stops.** The project owner asked for this. Looking for a newer bundle, sending records, comparing with the storage, and deleting old files are operations like any other. Each has one address, one answer with a state code, and one place in the code. A person can call it by hand and sees at once why it fails.
+**A program does something only because a request arrives, because it starts, or because it stops.** The project owner asked for this. Looking for a newer bundle, sending records, making a bundle release, and deleting old files are operations like any other. Each has one address, one answer with a state code, and one place in the code. A person can call it by hand and sees at once why it fails.
 
 **A scheduler inside the container calls them every second, and the program decides what is due.** An ordinary cron has steps of one minute. That is too slow: a node looks every five seconds, and a change has to reach every node within the times in SC-005. So the image has a scheduler that knows seconds. If the scheduler set the time itself, then `poll_interval` would stand in two places, and the two could contradict each other. A call every five seconds would also miss every second look, because the last one always began a little later than its call.
 
@@ -286,7 +289,7 @@ A warning asks for trust in a team today. It does not cover later changes or a s
 
 **A question never writes its own record.** It only puts the record into a buffer in memory. A slow or dead receiver then delays no answer (FR-013). If the node crashes, it loses the records of the last second.
 
-**p2p-m saves within the request that asks for the change.** Requests that arrive while a save runs wait, and the next save takes all of them together. Nobody gets an answer before the storage has the change (FR-049).
+**p2p-m saves within the request that asks for the change.** Requests that arrive while a save runs wait, and the next save takes all of them together. Nobody gets an answer before the storage has the change (FR-049). **Replaced on 2026-12-24:** the request saves the change in the database, and does not wait for the storage. See [the bundle release](#the-bundle-release-at-intervals-and-with-a-request).
 
 ### Two repositories
 
@@ -298,7 +301,7 @@ A warning asks for trust in a team today. It does not cover later changes or a s
 
 ### The two APIs
 
-The project owner asked to see both APIs before anyone builds them. The first version had 16 operations on p2p-d and 37 on p2p-m. The project owner found that far too many. Now there are 4 and 26, in [p2p-d.openapi.yml](contracts/p2p-d.openapi.yml) and [p2p-m.openapi.yml](contracts/p2p-m.openapi.yml). `contracts/serve_swagger.py` shows them in a browser. Its first lines say how to open the page from other devices in the same Tailscale network.
+The project owner asked to see both APIs before anyone builds them. The first version had 16 operations on p2p-d and 37 on p2p-m. The project owner found that far too many. Now there are 4 and 27, in [p2p-d.openapi.yml](contracts/p2p-d.openapi.yml) and [p2p-m.openapi.yml](contracts/p2p-m.openapi.yml). `contracts/serve_swagger.py` shows them in a browser. Its first lines say how to open the page from other devices in the same Tailscale network.
 
 This is what went away, and what takes its place:
 
@@ -313,7 +316,7 @@ This is what went away, and what takes its place:
 | A list of how each other version differs after a change | The answer names every other version of the lock that has data. |
 | Changing names and descriptions | They are fixed. A new version has its own description. Metadata can change, one pair with each request. |
 | Reading and changing limits | They are settings of p2p-m. |
-| Confirming what the storage holds, and starting a new series | Two commands on p2p-m's host. |
+| Confirming what the storage holds, and starting a new series | p2p-m stops if the storage has a bundle that it did not make. A person deletes the object `root` if the database must count. |
 | Lists of changes | A log that p2p-m sends to a place that the team that runs p2p chooses. |
 | Refused attempts in the record of changes | They are only counted. |
 | Naming the reason for each confirmation | `confirm=true`, and only in one case. |
@@ -369,9 +372,10 @@ These are the operations of p2p-m. "Own app" means the app that the secret belon
 | `show_shared_policy` | Show the facts and the contract of a shared policy | every one | no | no | every one |
 | `read_shared_policy_file` | Read the Starlark file of a shared policy | every one | no | no | every one |
 | `delete_shared_policy` | Delete a shared policy. The copies in locks stay | the ones that it shares | no | no | every one |
+| `release_bundle` | Bring all changes into the storage now | anyone | anyone | anyone | anyone |
 | `check_health` | Check the health of p2p-m | anyone | anyone | anyone | anyone |
 
-Creating and replacing the master key, changing limits, and choosing between p2p-m and the storage are possible only on p2p-m's host.
+Creating and replacing the master key and changing limits are possible only on p2p-m's host. If the storage has a bundle that p2p-m did not make, only someone with the key of the storage can decide that the database counts. Someone with rights in the database can change the tables of apps, locks, access, versions, and data with SQL (see [No table for access rights of people](#no-table-for-access-rights-of-people)).
 
 On a node, an app pass can only ask for decisions, and the admin secret can only dump or load the bundle. Neither works in p2p-m, and a node accepts no other credential. The keys to the storage and the signing key belong to machines, and give nobody authority in p2p-m.
 
@@ -396,6 +400,7 @@ The project owner asked for this map, and decided that two kinds of apps get no 
 | Admin secret of a node | every policy and all data | the bundle of a node that does not pull |
 | The machine of a node | the same | what this node answers |
 | Read access to the storage | the same | nothing |
+| A user of the database with rights on the tables | every app, lock, policy, shared policy and all data in p2p-m | the same tables. The log of changes names the user |
 | Decision records | which app asked about which caller, and the result | nothing |
 | Log of p2p-m | who changed what, but never a value | nothing |
 
@@ -501,9 +506,9 @@ The project owner suggested letting agents attack the specification. Four did, o
 | 1 | Someone says they lost a lock's secret, and the team that runs p2p gives them a new one. | A lock has no secret any more, and nobody gets a new secret for an app that exists (FR-046). The attack has moved. Someone can ask the team with the master key to delete an app, or to make another app an owner. That team has to check this over a contact that does not come from p2p-m (FR-044). Nothing in p2p forces it to. |
 | 2 | An imitator is asked to confirm their own ID, through the contact that they entered themselves. | The documentation warns about it (FR-032). The contact has become metadata, which can imitate a team just as well, and so can a name. Only the ID counts. An app can no longer browse the locks of others, so it needs the ID from the other team anyway. p2p cannot check who is asking. |
 | 3 | An entry is removed before it exists. An older upload then adds it. | The older upload is refused (FR-040). |
-| 4 | After a restore, revision numbers repeat, and an upload from before it brings back a removed entry. | After a restore, p2p-m refuses every earlier revision (FR-056). |
-| 5 | After a restore, a secret that had been replaced can read again. | p2p-m refuses every request as long as it and the storage differ (FR-056). Secrets are no longer replaced, so today this is the secret of an app that someone deleted. |
-| 6 | p2p-m is lost before anything else has a record of the latest removal. | Every change is in the storage before p2p-m acknowledges it (FR-049). |
+| 4 | After a restore, revision numbers repeat, and an upload from before it brings back a removed entry. | After a restore, p2p-m begins a new series, and refuses every earlier revision (FR-056). |
+| 5 | After a restore, a secret that had been replaced can read again. | p2p-m stops and refuses every request as long as the storage has a newer bundle than its database (FR-056). If a person then decides for the database, the secret works again. Secrets are no longer replaced, so today this is the secret of an app that someone deleted. |
+| 6 | p2p-m is lost before anything else has a record of the latest removal. | Every change is in the database before p2p-m acknowledges it (FR-049). If the database is lost, only its backup helps. |
 | 7 | Entries added with a stolen data pass stay after the secret was replaced, and nobody is told. | Accepted. The entries stay, and p2p-m tells nobody. The log of changes names the app and the keys (FR-048), but only the team that runs p2p can read it. It does not separate the thief from the team, because both use the same pass. An owner can compare the data with its source. A stolen secret or pass is the problem of its team, as the project owner decided (FR-044). |
 | 8 | A connection that was opened with an ended secret stays open. | It ends with the app, because only the deletion of the app ends its secret (FR-044). |
 | 9 | A stolen data pass fills up the app's space, so the app's other locks cannot block anyone. | An owner removes what the thief added, which no limit stops. Until then, the master key can add the entries (FR-030). A lock now counts for every app that owns it, so the thief fills the space of all of them. Any other owner or the master key can lower the access of the app. The pass itself ends only with the app (FR-041). |
@@ -518,14 +523,14 @@ One more reviewer then attacked the delivery through storage, again on paper. It
 
 | What went wrong | Repaired by |
 |---|---|
-| Someone who can write to the storage plants a secret of their own in p2p-m's part. p2p-m takes it over, and the lock is theirs. | p2p-m's own part is signed too, and p2p-m checks it (FR-057). |
-| The storage goes back to an older state. p2p-m restarts and takes that over, and removed access returns. | p2p-m sees that its own copy differs, and refuses everything until a person has chosen (FR-056). |
-| Two copies of p2p-m run by mistake, and one undoes a removal that the other has acknowledged. | The storage refuses a write if something has changed (FR-049). |
-| The storage is damaged, and p2p-m refuses every request, even with the master key. | A person on its host puts p2p-m's own copy into the storage (FR-056). |
-| After a change of the signing key, nodes that restart refuse every bundle. | p2p-m puts out its state again with the new key (FR-057). |
+| Someone who can write to the storage plants a secret of their own in p2p-m's part. p2p-m takes it over, and the lock is theirs. | This cannot happen any more. p2p-m takes over nothing from the storage. |
+| The storage goes back to an older state. p2p-m restarts and takes that over, and removed access returns. | p2p-m sends its newest bundle again (FR-056). It takes over nothing from the storage. |
+| Two copies of p2p-m run by mistake, and one undoes a removal that the other has acknowledged. | Several p2p-m can run now. All of them use one database, and one row there puts all changes into one order (FR-066). |
+| The storage is damaged, and p2p-m refuses every request, even with the master key. | A bundle with a wrong signature stops p2p-m. A person deletes the object `root`, and p2p-m sends everything again (FR-056). |
+| After a change of the signing key, nodes that restart refuse every bundle. | p2p-m puts out a new bundle with the new key (FR-057). |
 | The master key ends a thief's secret, and nobody is told what the thief has changed. | The log of changes shows it (FR-048), also after the deletion of the app. Only the team that runs p2p can read it, so this team has to look there and tell the owners of the locks. No rule makes it do so. |
 | Someone raises the limit on the whole bundle, and every node with too little disk space stops. | Such a node keeps answering (FR-051). |
-| p2p-m crashes in the middle of a change, and nodes never receive it. | p2p-m completes it without help, if nobody else has changed the storage since (FR-056). |
+| p2p-m crashes in the middle of a change, and nodes never receive it. | A change is one transaction in the database, so it is there completely or not at all. The next bundle release brings it to the nodes (FR-056). |
 
 It also found eleven places where the text contradicted itself or left something out. Those are repaired as well.
 
@@ -533,10 +538,10 @@ A reviewer with another model, Fable 5.2, then challenged the contract, attacked
 
 | What went wrong | Repaired by |
 |---|---|
-| Someone who can write to the storage puts back an old signed state before a new p2p-m starts, and p2p-m takes it over. | p2p-m takes nothing over by itself. A person on its host first compares the number with the nodes (FR-056). |
-| p2p-m and the storage are both restored from a backup, and every node refuses their bundles, because the number is too low. | Each of the two commands starts a new series, and a person can run it at any time (FR-056). |
+| Someone who can write to the storage puts back an old signed state before a new p2p-m starts, and p2p-m takes it over. | This cannot happen any more. p2p-m takes over nothing from the storage. |
+| p2p-m and the storage are both restored from a backup, and every node refuses their bundles, because the number is too low. | A person deletes the object `root`, and p2p-m begins a new series (FR-056). |
 | A signing key that leaked and was replaced keeps working everywhere, because one node is cut off and the team has to wait for it. | Each node loses the old key for checking as soon as it has the new number (FR-057). |
-| Two copies of p2p-m run by mistake, and a secret that was ended at one can still read at the other. | p2p-m compares itself with the storage every minute (FR-056). |
+| Two copies of p2p-m run by mistake, and a secret that was ended at one can still read at the other. | Every p2p-m asks the same database at each request. A p2p-m with another database stops as soon as it sees a bundle that it did not make (FR-056). |
 | Locks that were made with the master key share one limit, and one team's data stops another team. | A lock without an owner has limits of its own. As soon as an app owns it, it counts for this app (FR-030). |
 
 It also named sixteen contradictions and gaps between the packages. They are repaired too, unless versions made them disappear.
@@ -550,7 +555,7 @@ Then the project owner asked for versions of policies, and for a group of agents
 | A version is deleted by mistake or by a thief, and every app that names it stays closed. | The number never comes back (FR-037). The owner publishes the policy again under a new number and fills its data again, and every app that named the old number needs a change in its code. This is worse than before. It is the price of a rule that never lets old code meet another policy. The deletion of the current version is refused (FR-064), but a thief with the secret of an owner can switch to none first. |
 | Nobody knows who still uses a version, so it is deleted too early or never. | An owner can list every app with access (FR-033), but p2p-m no longer names them before a deletion, and no deletion asks for a confirmation. A deletion that comes too early has therefore become easier. Only the decision records show who really asks for the version (FR-013). |
 | Version 5 in staging is not the same policy as version 5 in production. | This is normal now, because p2p-m counts in each installation on its own (FR-035). The number belongs in the settings of the app, next to the ID of the lock, which also differs. Nothing notices a number that someone took from the wrong installation. An app that asks for the current version needs no number (FR-064). |
-| The storage is lost, a new series begins, and every version gets another name. | Versions keep their numbers. If nodes know a later state than the restored one, p2p-m skips one hundred numbers for every lock, so that a number never means two policies (FR-056). |
+| The storage is lost, a new series begins, and every version gets another name. | Versions keep their numbers. With each new series, p2p-m skips one hundred numbers for every lock, so that a number never means two policies (FR-056). |
 | A node was cut off before a version was published, and closes the blocks of every app that has moved to it. | The node says that it does not know the version, and the guard tries another connection (FR-002, FR-026). |
 | An app takes the version from a request, and a stranger chooses the rule that judges them. | The guard fixes the version together with the lock (FR-021). |
 | An app combines a version with data that was not made for it. | An app names no data (FR-001, FR-003). |
@@ -573,7 +578,7 @@ At the end, three fresh reviewers read the finished text. One looked for leftove
 | A whole lock is enabled again after months, or old entries are copied, and nobody hears how old they are. | Nothing can be enabled any more. p2p-m copies only from the newest version, and never looks further back (FR-035). If nobody kept that version up to date, the new one starts with its old entries, and p2p-m does not say so. |
 | A script publishes a version under the largest possible number, and no version can follow it. | This cannot happen any more, because p2p-m gives the numbers (FR-035). |
 | A test script creates an app in every run until the bundle is full, and nobody can add a blocked caller. | The number of apps is limited, and the team that runs p2p can raise the limit on the bundle (FR-030). Apps can also be deleted now (FR-044). |
-| p2p-m is restored from a backup, and a thief puts an old signed state into the storage. Both agree, and nobody is asked. | After a restore, a person compares the number with every node, and then runs one of the commands (FR-056). |
+| p2p-m is restored from a backup, and a thief puts an old signed state into the storage. Both agree, and nobody is asked. | After a restore, a person compares the number of p2p-m with the number of a node. If the node has a higher one, the person deletes the object `root` (FR-056). |
 
 The other findings were leftovers, unclear sentences, and gaps between the packages. They are repaired too.
 
@@ -622,9 +627,9 @@ Two fresh agents then looked at the smaller version, again on paper. One acted o
 | One owner lowers an app's access. A second owner approves the app's earlier request a moment later, and the access is back. | The first answer ends the request, so the second owner can only give the same or less (FR-033). The app can ask again. The second owner then sees a new request, but not that a colleague has just lowered the access. |
 | A data set gets a new name in the new version. A removal in the old version is not carried over, and the answer says that no other version is left. | The answer names every other version that has data, and the documented order covers new names (FR-039, FR-040). |
 | A thief lets an app of their own in, or creates a lock with an app's stolen secret. The team ends the stolen secret, and both go on. | Both still go on, and no documented order covers them any more. The team can look through the locks and associations of its app before it deletes the app. An app of the thief at a lock of the team loses its access through another owner or the master key. A lock of the deleted app stays with its data, and only the master key can delete it if no other app owns it (FR-044, FR-046). |
-| A thief puts back an older copy of p2p-m's own part of the storage. The bundle still shows the newest number, so a person takes both over, and an ended secret works again. | The command takes over only this part and shows its number. A person compares it with every node (FR-056). |
-| An old host of p2p-m comes back and completes a change that it began before its replacement took over. | It completes a change only if nobody else has changed the storage since (FR-056). |
-| Someone puts the empty state of a new p2p-m into the storage. Every node takes it over and loses the last good copy. | The command refuses an empty copy, and a node refuses a bundle of another installation (FR-050, FR-056). |
+| A thief puts back an older copy of p2p-m's own part of the storage. The bundle still shows the newest number, so a person takes both over, and an ended secret works again. | This cannot happen any more. The storage has no own part of p2p-m. |
+| An old host of p2p-m comes back and completes a change that it began before its replacement took over. | A change exists only in the database, so the old host has nothing to complete. |
+| Someone puts the empty state of a new p2p-m into the storage. Every node takes it over and loses the last good copy. | p2p-m stops if the storage has the bundle of another installation, and a node refuses such a bundle (FR-050, FR-056). |
 | A program sends a revision that p2p-m never gave, or one from before a restore, and an old upload gets in. | A revision is a text without meaning, and p2p-m recognises both (FR-040, FR-056). |
 | The team replaces a leaked signing key, and p2p-m itself still accepts the old one. | The documented order covers p2p-m too (FR-057). |
 | Someone puts a signed bundle from staging into the storage of production. | Each installation has its own ID and its own signing key (FR-047, FR-057). |
@@ -723,10 +728,10 @@ None of this is required by the specification. It was the start of the plan. The
 
 ### Storing data
 
-- p2p-m has no database. The entries of a data set lie in files that are named after their SHA-256, and p2p-m keeps a copy of its state on its own disk ([storage-format.md](contracts/storage-format.md)). No file is about a subject such as users.
+- p2p-m has no database. The entries of a data set lie in files that are named after their SHA-256, and p2p-m keeps a copy of its state on its own disk ([storage-format.md](contracts/storage-format.md)). No file is about a subject such as users. **Replaced on 2026-12-24:** only the bundle has this form. See [Postgres in place of the own part](#postgres-in-place-of-the-own-part).
 - If a data set changes so often that every complete upload is refused, pause the programs that change it, in the order that FR-040 gives.
 - A bundle says for each data set whether it was filled. Otherwise an empty one and one that was never filled would look the same (FR-034).
-- Every pair of an app and a lock has a counter that goes up when someone ends or lowers the access. It stays after the end of the access. p2p-m notes the counter when a request begins and compares it when it saves the change. It then also notices a right that was taken away and given back in between (FR-045). An app needs no counter, because a deleted app never comes back.
+- Every pair of an app and a lock has a counter that goes up when someone ends or lowers the access. It stays after the end of the access. p2p-m notes the counter when a request begins and compares it when it saves the change. It then also notices a right that was taken away and given back in between (FR-045). An app needs no counter, because a deleted app never comes back. **Since 2026-12-24** the row of the access has the number of the change that gave it or last lowered it, and this does the same.
 - To compare a team's own code with the newest version, use the SHA-256 of the policy file, byte for byte, and a SHA-256 of the contract in the canonical form of [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.txt). Leave out `optional: false`, because it means the same as nothing. The SHA-256 of one data set's contract in this form also shows which data sets `copy_data` can copy (FR-035).
 - Keep the highest version number that each lock has ever had. After a deletion, the versions that are left no longer show it, and p2p-m must not give a number again (FR-035).
 - A removal leaves a mark beside the entries for a while, for example 30 days, even if there was no entry to remove. This is how p2p-m recognises a publication that was prepared before the removal. It refuses anything older than it can check. Publishing a version marks all keys of its data sets.
@@ -815,36 +820,163 @@ An app can save far more than the engine can. For a page with 50 rows, it can as
 
 ### Delivery and storage
 
-- Keep every part of a bundle under its SHA-256 and never change it. A small signed list names the parts that belong to the newest bundle. p2p-m writes its own part of the storage first, then the new parts of the bundle, and this list last. A node reads the list, fetches only the parts it does not have, checks them, and switches over in one step.
+- Keep every part of a bundle under its SHA-256 and never change it. A small signed list names the parts that belong to the newest bundle. p2p-m writes the new parts of the bundle first, and this list last. A node reads the list, fetches only the parts it does not have, checks them, and switches over in one step.
 - Split large data sets into parts, so that one changed entry means one small download. A 5 MB data set that is replaced as a whole has to reach every node within the time in SC-005.
-- Replace the list only if it is still the one that p2p-m last saw. [S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) and [R2](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) both support this. FR-049 requires it.
+- Replace the list only if it is still the one that p2p-m last saw. [S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) and [R2](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) both support this. FR-049 requires it. **Replaced on 2026-12-24:** see [No write with a condition](#no-write-with-a-condition).
 - R2 allows only [one write per second](https://developers.cloudflare.com/r2/platform/limits/) to the same object. p2p-m therefore has to put changes that arrive within the same second into one new list, under one number.
 - A finished write is visible to every reader at once, both in [S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html) and in [R2](https://developers.cloudflare.com/r2/reference/consistency/). In R2 this does not hold for a custom domain with caching, so nodes should not read through one.
-- Use two buckets, one for bundles and one for what only p2p-m needs. In R2, a lasting key that can only read is [limited to buckets](https://developers.cloudflare.com/r2/api/tokens/), not to folders. [Temporary keys](https://developers.cloudflare.com/r2/api/s3/temporary-credentials/) can be limited to folders, but last at most [seven days](https://developers.cloudflare.com/api/resources/r2/subresources/temporary_credentials/methods/create/).
+- Use two buckets, one for bundles and one for what only p2p-m needs. **Replaced on 2026-12-24:** one bucket is enough, because only the bundle is in the storage. In R2, a lasting key that can only read is [limited to buckets](https://developers.cloudflare.com/r2/api/tokens/), not to folders. [Temporary keys](https://developers.cloudflare.com/r2/api/s3/temporary-credentials/) can be limited to folders, but last at most [seven days](https://developers.cloudflare.com/api/resources/r2/subresources/temporary_credentials/methods/create/).
 - 100 nodes that look every 5 seconds make about 52 million requests a month. Check the price before settling the interval.
 - Before p2p-m puts out a bundle, let it load the finished bundle with the code that a node runs. In June 2025 a policy change with blank fields reached every region of Google Cloud within seconds and [crashed the service that read it](https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW).
 - Decide what a node does if it stops while it loads a bundle. At its next start it fetches the same one, so it could stop again and again.
 - Add a small random delay to every look for a newer bundle and to every retry. Otherwise all nodes ask at the same moment after an outage. In the same incident at Google, restarting programs overloaded the systems behind them.
-- What p2p-m notes on its host before a change should include the record for the log. p2p-m can then still write it when it completes the change after a crash (FR-048). The same record can arrive two times that way, so give each record an ID.
+- What p2p-m notes on its host before a change should include the record for the log. p2p-m can then still write it when it completes the change after a crash (FR-048). **Replaced on 2026-12-24:** the record is in the same transaction as the change. The same record can still arrive two times, so give each record an ID.
 - If it matters that someone with a key to the storage can read the bundle, encrypt the whole bundle with one key that the nodes hold. More keys would bring nothing, because every node holds everything.
 - Name a series after the time when it began, but always make it higher than the last one that p2p-m knows. A wrong clock then cannot make nodes refuse it. The text of a revision can hold the series, a count, and a check value that only p2p-m can make. p2p-m can then refuse revisions from before a restore, and revisions that it never gave. A standalone node can give each loaded bundle its own series too, with a random part, so that two nodes do not use the same number.
-- p2p-m counts a change as its own only after the storage has it. Before it writes, it notes on its host what it is about to save and which state of the storage it saw. After a crash it completes the change only if each part of the storage still is in that state or already holds the change (FR-056). When it compares itself with the storage, it should compare the SHA-256 of the state as well as the number.
-- Delete the parts that the newest bundle no longer uses, within the hour that FR-037 allows. Turn off the storage's own versioning, or let it forget old copies within that hour. Otherwise it keeps the entries of deleted versions. A policy file stays as long as a version or a shared policy uses it (FR-063). The bundle needs only the files that versions use. The file of a shared policy that no lock uses belongs only in p2p-m's own part.
+- p2p-m counts a change as its own only after the storage has it. Before it writes, it notes on its host what it is about to save and which state of the storage it saw. After a crash it completes the change only if each part of the storage still is in that state or already holds the change (FR-056). When it compares itself with the storage, it should compare the SHA-256 of the state as well as the number. **Replaced on 2026-12-24:** a change is one transaction. See [One lock on one row for all changes](#one-lock-on-one-row-for-all-changes).
+- Delete the parts that the newest bundle no longer uses, within the hour that FR-037 allows. Turn off the storage's own versioning, or let it forget old copies within that hour. Otherwise it keeps the entries of deleted versions. A policy file stays as long as a version or a shared policy uses it (FR-063). The bundle needs only the files that versions use. The file of a shared policy that no lock uses is not in the storage.
 - Test FR-063 with many locks that use one shared policy. The bundle then has one policy file, and a node has one file on its disk and one compiled program.
 - Make IDs random, so that they never repeat, even after data was lost. The numbers of versions are not random, so they need the rule in FR-056.
 - When a node starts, let it reserve the disk space for two complete bundles. Whatever fills the disk later then cannot stop it from saving.
 - Give "degraded" the same HTTP status as "healthy". Otherwise load balancers would take the node out of traffic.
-- p2p-m needs no PostgreSQL. Its own part of the storage and the copy on its disk are enough.
+- p2p-m needs no PostgreSQL. Its own part of the storage and the copy on its disk are enough. **Replaced on 2026-12-24:** they are not enough for several p2p-m. See [Postgres in place of the own part](#postgres-in-place-of-the-own-part).
 
 ### Repository layout
 
 - Two repositories, one for each service. Shared code belongs to p2p-d, and p2p-m holds a copy that a check compares. The Go package for apps is a module of its own. The reasons are under "Two repositories".
 - The Go package declares Go 1.25.0, because the project owner's current services do. The services themselves use Go 1.26. The code checker does not work with a newer version yet.
-- The project owner's code checker accepts a trial of both repositories. The released version 1.0.5 still refuses digits in the application part of a state code. The project owner made an exception for this one point, and the next version allows them.
+- The project owner's code checker accepts both repositories, in its released version 1.0.6.
+
+## p2p-m on Postgres
+
+On 2026-12-23, the project owner asked that several p2p-m can run at the same time, and that they can serve about 100 requests each second. On 2026-12-24, the project owner also asked for normal tables that a person can repair with SQL, and approved the tables. The decisions below replace the older ones that point here. The nodes, the Go package, and the form of the bundle stay as they are. [research.md](research.md#8-postgres) has the measurements. They come from test programs on a real Postgres, and not from the code of p2p-m.
+
+### Postgres in place of the own part
+
+**What.** p2p-m keeps everything in one Postgres database: apps, locks, access, versions, data, and the lines of the log that wait. The own part in the storage, the folder on the host, and the copy of the state in memory are gone. So are the comparison of these copies and the commands `take-over` and `put-back`.
+
+**Why.** The state was in the memory and in a folder of one process, so only one p2p-m could run. While it was down, nobody could take access away. With one database, every p2p-m sees the same state, and none of them needs a folder that survives.
+
+**The other way.** SQLite has the same limit as before, because it needs one process and one disk. Several p2p-m with only the storage between them would need no database. Then each request would have to ask the storage, and the hardest part of p2p-m would stay. Files and Postgres side by side would need every test two times.
+
+**What it costs.** Whoever runs p2p-m must also run a Postgres, with a password, a backup, and outages of its own. The storage no longer holds everything, so a lost database without a backup means a new installation. The nodes go on answering in both cases. Deleted content disappears from every query at once, but the files and the log of Postgres can keep its bytes longer than one hour (FR-037).
+
+### Normal tables, with one row for each entry
+
+**What.** Apps, locks, access, versions, data sets, and entries are normal tables with the names of the API. Each entry of each version is one row, with its key and its value. A person with rights in the database can change them with SQL. Such a change by hand takes the next number like every other change, so the next bundle release brings it to the nodes. It also leaves a line in the log of changes, with the time, the user of the database, the table, and the operation, but never with a value.
+
+**Why.** The project owner wants to repair in production what the API cannot repair. [database.md](contracts/database.md) says what each change by hand causes. Our first design kept the entries in blocks of up to 4,096. Nobody could read them with SQL, and a change by hand would not have reached the nodes. Rows are also faster for small changes. With 16 writers in one data set, a test program made 412 to 486 changes each second with rows, and 121 to 180 with blocks.
+
+**The other way.** The blocks are better for large changes. Several versions could name the same block, so a new version with 1,000,000 copied entries took 2 ms. We gave this up for the repair.
+
+**What it costs.**
+
+- To store 1,000,000 entries takes about 14 seconds. p2p-m does this before the change takes its turn, so other changes do not wait for it.
+- The tables cannot check everything. They refuse an unknown lock, a wrong key, and another text in a stored policy file. They do not check an entry against its contract, or a limit. The bundle release checks the contract. One wrong entry that somebody made by hand holds back the bundle for everybody. The health check says so, and the table `bundle_release` names the lock, the version, the data set, and the key.
+- After a change by hand of a version, a data set, or an entry, every revision from before is `outdated`. Programs then read their revision again.
+
+### No chain and no signed rows
+
+**What.** p2p-m does not sign its rows, and no row holds a hash of the row before it. p2p-m still signs every bundle (FR-057).
+
+**Why.** A chain cannot tell a repair from an attack. Both are a change that p2p-m did not make. The project owner wants the repair, so the chain would only be in the way. A line in the log says who changed which table by hand.
+
+**The other way.** With signed rows, p2p-m could refuse everything that it did not write. Then nobody could repair a row without the key, and the normal tables would bring nothing. We looked at what others do. In the files that we read of OPA Control Plane, OpenFGA, and SpiceDB, nothing protects the rows against changes.
+
+**What it costs.** Whoever can write into the database can let anyone in, and p2p-m signs the result. Rights on these tables are as strong as the master key. A superuser of the database can also switch the log off.
+
+### The bundle release, at intervals and with a request
+
+**What.** A 200 for a change means that the database has it. The change goes to the nodes with the next bundle release. A bundle release puts everything that changed until then into the storage, as one bundle with the number of the newest change. The scheduler of each p2p-m asks for one every second. Anyone who can reach p2p-m can ask for one over the API with `release_bundle`, and a 200 there means that the storage has every change from before the call. Seven operations can take access away. Their messages end with the sentence `Nodes follow with the next bundle release.`
+
+**Why.** The project owner proposed this, so that 100 requests do not become 100 writes to the storage. A change also no longer fails because the storage is away. It is saved, and goes out later without help. A person who needs certainty asks for the release, and then waits until each node shows its number.
+
+**The other way.** Each answer could wait for the storage, as before. Then each change takes a second or more, and after the commit an error of the storage could no longer mean that nothing changed. A parameter for waiting would need new state codes at many operations. A setting for the interval could only make things slower, so the second is fixed. A secret for `release_bundle` would protect nothing, because everybody who reaches p2p-m can create an app, and this is a change too.
+
+**What it costs.**
+
+- After a 200, the nodes can still let somebody in for some seconds. The limit of ten seconds in SC-005 is harder to keep, because the upload now comes after the answer. We calculated 8 to 9 seconds at most for small changes, and have not measured it.
+- While the storage is away, access that was taken away works on the nodes without a time limit. p2p-m says after 31 seconds that the bundle release is late.
+- A large change holds back the smaller ones after it, because one bundle has all changes up to its number.
+
+### p2p-m stops if the storage has another bundle
+
+**What.** Before each bundle release, and otherwise every five seconds, p2p-m looks at the bundle in the storage. If an older bundle of its own is there, p2p-m sends the newest one again. If there is a bundle that this p2p-m did not make, every p2p-m on this database refuses every request, and writes nothing. That is a bundle with a higher number, with the same number and other content, of another installation, or with a wrong signature. p2p-m goes on in two cases. Its own last bundle is there again, or a person deletes the object `root`. In the second case, p2p-m waits for 60 seconds, begins a new series, skips 100 version numbers for every lock, and sends everything again.
+
+**Why.** Such a bundle means that the database is older than the storage, or that another p2p-m writes there. In both cases, access that was taken away could come back to every node. Only a person knows which side is right.
+
+**The other way.** p2p-m could begin a new series by itself, and nobody would have to act. We tried this in a model. After each of 132 restores, the nodes got the older state before anybody could stop it. A copy beside its original began new series without an end.
+
+**What it costs.**
+
+- After a restore of the database, nobody can change anything until a person has acted. The nodes go on.
+- If a copy of the database has the same last number as its original, the first one that gets a change goes on, and the other one stops. This can be the wrong one.
+- A write to the storage that arrives late can hide a restore. The storage then has the older bundle again before p2p-m looks. In the model this happened in 3 of 177 restores, with 90 seconds between the crash and the start. After a restore, a person must therefore compare the number of p2p-m with the number of a node (FR-056).
+
+### No write with a condition
+
+**What.** p2p-m reads, writes, deletes, and lists objects, and needs nothing else from the storage. It never asks the storage to refuse a write.
+
+**Why.** The project owner wants p2p to work with every storage that speaks S3 in the usual way. Garage v2.6.0, for example, has no conditions. The conditions protected the storage from a second p2p-m, and now the database does this. Only the p2p-m that has locked one row there makes a bundle release. It saves the finished root in the database before it sends it. Every p2p-m that tries again then sends the same bytes, so one number never has two contents.
+
+**The other way.** p2p-m could use conditions where the storage has them. They would only save the seconds after a late write, and every test would have to run in two ways.
+
+**What it costs.** A write that got no answer can arrive late, and put an older root over the newest one. p2p-m finds it with its next look, and repairs it. Until then, a node with an empty disk can take the older bundle, and `release_bundle` can answer 200 although the storage has the older root. Nodes that have the newer bundle refuse the older one.
+
+### A lower limit for changes without replace_all
+
+**What.** A change without `replace_all` can have at most 100,000 entries and keys, and each of them counts one time for every version that the change covers. Before, it was 1,000,000. With `replace_all`, the limit stays at 1,000,000.
+
+**Why.** Postgres needs about 14 µs to store one entry, and every other change waits meanwhile. 100,000 entries take one to two seconds. Without the lower limit, one team could stop all others for 20 seconds with each request.
+
+**The other way.** p2p-m stores the entries of a `replace_all` before the change takes its turn, so nobody waits for them. A change of single entries cannot do this, because it depends on what the change before it left.
+
+**What it costs.** A program with more entries sends several requests, or replaces the whole data set.
+
+### A maximum for keys
+
+**What.** The key of an entry has a maximum of 2,600 bytes, and each of its parts counts eight (8) bytes more. Before, a key had no maximum of its own.
+
+**Why.** The key of the row is also in an index, and Postgres takes at most 2,704 bytes there. The limit counts bytes and not letters, because a Chinese letter has three bytes.
+
+**The other way.** The index could hold a digest of the key in place of the key. Then the table would no longer have the entries in the order of their keys, and a person would have to calculate a digest for each entry that they add by hand.
+
+**What it costs.** p2p-m refuses a longer key. An ID or an email address is far below the limit. The character U+0000 is also refused in keys, names, descriptions, reasons, and metadata, because Postgres cannot store it in a text.
+
+### One lock on one row for all changes
+
+**What.** Each change first locks one row, and takes the next number from it. So all changes of all p2p-m happen one after the other. p2p-m checks the credential, the access, the revision, and the limits after that, against the state of now.
+
+**Why.** A bundle with the number N then has exactly the changes 1 to N. Two requests at the same time cannot both pass the same limit, and an upload that began before an owner took the access away is refused (FR-045). Changes also cannot block each other for ever.
+
+**The other way.** A lock on each lock of p2p would let several changes run at the same time. Then the numbers would not say which changes a bundle has, and each limit over several locks would need a rule of its own.
+
+**What it costs.** The time under this lock sets how many changes are possible for all teams together. With the final tables and without the rules of p2p-m, a test reached 614 small changes each second. The project owner asked for about 100 requests. A large change makes the others wait: after a replacement of 1,000,000 entries for 0.8 seconds. A person who forgets to end a transaction with SQL stops all changes for 15 seconds, and then Postgres ends it.
+
+### An older release works with newer tables
+
+**What.** Each change of the tables is an SQL file with a number. The files 0001 to 0099 only add something. p2p-m works with every number below the next hundred, also if it does not know the file. From the next hundred on, it refuses every request and asks for an update.
+
+**Why.** After a bad update, a person must be able to go back to the release before. This is also necessary while several p2p-m get their update one after the other.
+
+**The other way.** p2p-m could refuse every number that it does not know. Then the first p2p-m with the new release would stop all others, and nobody could go back without a restore of the database.
+
+**What it costs.** A file inside of a hundred cannot rename or delete a column. Such a change waits for the next hundred, and all p2p-m must then stop for the update.
+
+### No table for access rights of people
+
+**What.** p2p-m has no table with the people who may repair something. Each of them gets a user of their own in the database, with rights on the tables of the content. They can read the counter, the last bundle, and the log, but not change them.
+
+**Why.** p2p has two levels of authority, the secret of an app and the master key. A third one inside p2p-m would need operations, rules, and tests of its own. Postgres already has users and rights, and the name of the user is in the log of changes.
+
+**The other way.** A table with people and their rights would let p2p-m check and show them. Someone with rights in the database could change this table too, so it would protect nothing there.
+
+**What it costs.** The team that runs the database gives these rights and takes them away. p2p-m cannot show who has them. A user with these rights sees and changes the locks of all teams, because the rights do not end at one lock.
 
 ## Not verified
 
 - A time, size or count in the specification is a target until [proof/RESULTS.md](../../proof/RESULTS.md) has a result for it.
 - The app pass, the data pass, the publish pass and the signing of bundles have not had a security review.
 - Nothing was tested against R2 or S3.
+- The decisions under [p2p-m on Postgres](#p2p-m-on-postgres) were tested with test programs and with a model. The rules of p2p-m did not run on these tables, and no change by hand went all the way to a node.
 - No existing product that we found combines everything p2p does, as [above](#what-others-call-this-and-who-did-it-before). For the combination, there is no one else's experience to check the design against.

@@ -12,6 +12,8 @@ This page is for the main session, which starts the agents. The rules for each a
    export P2P_TEST_HOST=me@host
    ```
 
+   The tests of `p2p-m` also need a Postgres there, version 15 or newer. `P2P_TEST_DATABASE` on the test machine names its address. Each test makes a database of its own in it.
+
 4. The list is right:
 
    ```sh
@@ -57,7 +59,7 @@ Repeat this until no task is left.
 
    The same for `p2p-m`. After a change of the shared code, first run `make -C ../p2p-m shared`.
 
-   With version 1.0.5 of the code checker, `make standards` ends with an error, because it refuses the digit in the state codes (`p2pd`, `p2pm`). Every other error is a real one.
+   For `p2p-m`, the test machine must have `P2P_TEST_DATABASE`. A skipped test counts as a failure there.
 6. **Tick and save.** Commit only if the project owner allowed commits.
 
    ```sh
