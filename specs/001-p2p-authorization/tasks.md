@@ -748,14 +748,14 @@ Waits for: `together`, `speed`, `faults`, `guides`
   - Covers: FR-037, FR-049
   - Read: `contracts/storage-format.md` 8.3, 8.4 and 8.7; `research.md` 6
   - Proof: `go -C p2p-d test -count=1 ./internal/p2p-d/adapters/repos/v1/objectstore ./internal/p2p-d/domain/v1/bundle`; `make -C p2p-m shared-check`
-- [ ] T057 Change the rules in `p2p-m/internal/p2p-m/domain/v1/`: a request names what it needs, a rule changes a draft, and the draft gives the differences to write. Add three rules for requests: no character U+0000 in names, descriptions, reasons, metadata, and keys, a maximum of 2,600 bytes for a key, and at most 100,000 entries and keys without `replace_all`. Add the package `release`, which judges the storage and makes the shards, and a store with the same rules in `p2p-m/internal/p2p-m/testutil/memory/`. Compare the old rules with the new ones by the same random changes.
+- [X] T057 Change the rules in `p2p-m/internal/p2p-m/domain/v1/`: a request names what it needs, a rule changes a draft, and the draft gives the differences to write. Add three rules for requests: no character U+0000 in names, descriptions, reasons, metadata, and keys, a maximum of 2,600 bytes for a key, and at most 100,000 entries and keys without `replace_all`. Add the package `release`, which judges the storage and makes the shards, and a store with the same rules in `p2p-m/internal/p2p-m/testutil/memory/`. Compare the old rules with the new ones by the same random changes.
   - Lane: postgres-base
   - After: T056
   - Files: `p2p-m/internal/p2p-m/domain/v1/`, `p2p-m/internal/p2p-m/testutil/memory/`
   - Covers: FR-030, FR-038, FR-040, FR-045, FR-055, FR-056, FR-066
   - Read: `contracts/storage-format.md` 6 to 8; `contracts/credentials.md` 9; `contracts/config.md` 10; `contracts/records.md` 3 and 7.3; `data-model.md` 5 to 13 and 16 to 24. Fields: `Association.since`, `DataSet.revision`, `DataSet.entry_count`, `DataSet.entry_bytes`, `Entry.changed`, `RemovedEntry.key`, `RemovedEntry.changed`, `RemovedEntry.removed_at`, `ChangeRecord.database_user`, `ChangeRecord.table`, `ChangeRecord.operation`
   - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/domain/... ./internal/p2p-m/testutil/...`
-- [ ] T058 Write the connection, the tables, and one transaction for each change in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`, first for `create_app`, `set_access`, and `change_data`. Measure how long a change holds up the others. After this task, the interfaces stay.
+- [X] T058 Write the connection, the tables, and one transaction for each change in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`, first for `create_app`, `set_access`, and `change_data`. Measure how long a change holds up the others. After this task, the interfaces stay.
   - Lane: postgres-base
   - After: T057
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`, `p2p-m/go.mod`, `p2p-m/go.sum`
@@ -767,14 +767,14 @@ Waits for: `together`, `speed`, `faults`, `guides`
 
 Waits for: `postgres-base`
 
-- [ ] T059 [P] Write all other reads and changes in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`: lists, large reads, a large `replace_all`, a publication with `copy_data`, and changes by hand. The same random changes must give the same result here and in the store in memory.
+- [X] T059 [P] Write all other reads and changes in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`: lists, large reads, a large `replace_all`, a publication with `copy_data`, and changes by hand. The same random changes must give the same result here and in the store in memory.
   - Lane: postgres-state
   - After: T058
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`
   - Covers: FR-030, FR-035, FR-039, FR-040, FR-043, FR-045, FR-066
   - Read: `contracts/database.sql`; `contracts/database.md` 1 to 5; `contracts/storage-format.md` 7; `contracts/config.md` 10
   - Proof: `go -C p2p-m test -count=1 ./internal/p2p-m/adapters/repos/v1/postgres/...`
-- [ ] T060 [P] Write the bundle release, the new series, the cleaning, and the sending of the log in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`. Tests stop each of them at every step, with several p2p-m on one database, and with late, wrong, and missing answers of the storage.
+- [X] T060 [P] Write the bundle release, the new series, the cleaning, and the sending of the log in `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`. Tests stop each of them at every step, with several p2p-m on one database, and with late, wrong, and missing answers of the storage.
   - Lane: postgres-state
   - After: T059
   - Files: `p2p-m/internal/p2p-m/adapters/repos/v1/postgres/state/`
@@ -786,7 +786,7 @@ Waits for: `postgres-base`
 
 Waits for: `postgres-base`
 
-- [ ] T061 [P] Move every operation of the API in `p2p-m/internal/p2p-m/app/command/v1/` to the new interfaces, with the messages about the next bundle release and the answers for the rules of T057. Write `release_bundle` with its two addresses in `p2p-m/internal/p2p-m/ports/v1/http/`, and remove `compare_state`.
+- [X] T061 [P] Move every operation of the API in `p2p-m/internal/p2p-m/app/command/v1/` to the new interfaces, with the messages about the next bundle release and the answers for the rules of T057. Write `release_bundle` with its two addresses in `p2p-m/internal/p2p-m/ports/v1/http/`, and remove `compare_state`.
   - Lane: postgres-operations
   - After: T058
   - Files: `p2p-m/internal/p2p-m/app/command/v1/apps/`, `p2p-m/internal/p2p-m/app/command/v1/associations/`, `p2p-m/internal/p2p-m/app/command/v1/entries/`, `p2p-m/internal/p2p-m/app/command/v1/health/`, `p2p-m/internal/p2p-m/app/command/v1/locks/`, `p2p-m/internal/p2p-m/app/command/v1/sharedpolicies/`, `p2p-m/internal/p2p-m/app/command/v1/upkeep/`, `p2p-m/internal/p2p-m/app/command/v1/versions/`, `p2p-m/internal/p2p-m/app/command/registry.md`, `p2p-m/internal/p2p-m/ports/v1/http/`
@@ -798,7 +798,7 @@ Waits for: `postgres-base`
 
 Waits for: `postgres-base`
 
-- [ ] T062 [P] Read the settings of the database in `p2p-m/internal/p2p-m/internalconfig/`, and let `init` and `master-key` in `p2p-m/internal/p2p-m/app/command/v1/host/` run beside `serve`. Remove `take-over`, `put-back`, and their settings.
+- [X] T062 [P] Read the settings of the database in `p2p-m/internal/p2p-m/internalconfig/`, and let `init` and `master-key` in `p2p-m/internal/p2p-m/app/command/v1/host/` run beside `serve`. Remove `take-over`, `put-back`, and their settings.
   - Lane: postgres-host
   - After: T058
   - Files: `p2p-m/internal/p2p-m/internalconfig/`, `p2p-m/config/`, `p2p-m/internal/p2p-m/app/command/v1/host/`, `p2p-m/internal/p2p-m/ports/v1/cli/`
@@ -810,7 +810,7 @@ Waits for: `postgres-base`
 
 Waits for: `postgres-state`, `postgres-operations`, `postgres-host`
 
-- [ ] T063 Put the service together in `p2p-m/internal/p2p-m/service/`, remove the old state in files, and prove the running program: all user stories over the API, two programs on one database, a restart, a kill at any moment, and a restored database.
+- [X] T063 Put the service together in `p2p-m/internal/p2p-m/service/`, remove the old state in files, and prove the running program: all user stories over the API, two programs on one database, a restart, a kill at any moment, and a restored database.
   - Lane: postgres-service
   - After: T060, T061, T062
   - Files: `p2p-m/internal/p2p-m/service/`, `p2p-m/internal/p2p-m/adapters/repos/v1/`, `p2p-m/internal/p2p-m/app/command/v1/commands.go`, `p2p-m/cmd/p2p-m/`

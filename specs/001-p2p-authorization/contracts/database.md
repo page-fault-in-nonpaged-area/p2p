@@ -180,4 +180,5 @@ UPDATE apps SET name = 'billing' WHERE id = 'app_k3v9q2m7';
 - A superuser, and the user of p2p-m, can also switch off the triggers. Their change then has no number and no line in the log of changes.
 - No row has a signature, so p2p-m cannot tell a repair from an attack.
 - A person who can only read the database sees all policies and entries, but no secret and no pass.
+- Everyone with a login can hold up p2p-m, for example with a lock that they never release. No change gets lost, and the health check says what waits.
 - A deletion takes the content away from every query at once. The files, the log, and the backups of Postgres can keep it for longer.
