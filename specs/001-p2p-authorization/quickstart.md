@@ -31,6 +31,7 @@ python3 specs/001-p2p-authorization/tools/quickstart.py
 | Go | 1.26 or newer | Builds the programs |
 | `curl` | 7.82 or newer | Needs `--json` and `--aws-sigv4` |
 | `jq` | 1.6 or newer | Reads the answers |
+| `python3` | 3.10 or newer | Only for the command at the top of this page |
 | `openssl` | 3.0 or newer | Makes a certificate authority for this test |
 | Postgres, with `initdb`, `pg_isready`, and `psql` | 15 or newer | The database of p2p-m |
 | `versitygw` | v1.12.0 | The local S3 server. It is a separate program, never a dependency of p2p |
@@ -728,7 +729,7 @@ publish p2pm-000f-200-02 b1.publish $L3 "No data yet." --form file=@"$Q/policy/b
 publish p2pm-000f-201-01 b1.publish $L3 "From the pipeline." --form file=@"$Q/policy/bill1.star" --form contract=@"$Q/policy/roles.json"; is 4 .version
 publish p2pm-000f-201-01 master $L3 "From the master key." "${form[@]}"; is 5 .version
 call p2pm-000n-200-01 b1 GET "$M/v1/locks/$L3/policy/1/file"
-cmp "$Q/answer.json" "$Q/policy/bill3.star" && echo "ok     version 1 is unchanged, byte for byte"
+verdict true "$(cmp -s "$Q/answer.json" "$Q/policy/bill3.star" && echo true)" "version 1 is unchanged, byte for byte"
 ```
 
 **12. A thief with the publish pass.**
@@ -862,7 +863,7 @@ wait_node "$N1"
 ask true d2 "$N1" $L5 1 42 "$ACME"
 call p2pm-000e-403-03 d2 GET "$V/1"; call p2pm-000h-403-03 d2.data GET "$V/1/data/roles"
 call p2pm-000e-200-01 d3 GET "$V/1"
-call p2pm-000n-200-01 d3.data GET "$V/1/file"; cmp "$Q/answer.json" "$Q/policy/bill1.star" && echo "ok     the same file"
+call p2pm-000n-200-01 d3.data GET "$V/1/file"; verdict true "$(cmp -s "$Q/answer.json" "$Q/policy/bill1.star" && echo true)" "the same file"
 revision d3.data $L5 1; change p2pm-000i-403-03 d3.data $L5 1 '{"remove": [["acme", "43"]]}'
 revision d4.data $L5 1; change p2pm-000i-200-01 d4.data $L5 1 '{"put": [{"key": ["acme", "45"], "value": ["billing-admin"]}]}'
 publish p2pm-000f-403-04 d4 $L5 "No." "${form[@]}"; publish p2pm-000f-403-0b d4.data $L5 "No." "${form[@]}"
@@ -1113,7 +1114,8 @@ revision c1 $L4 2; HARD=
 for n in $(seq 20); do
   ANSWER="$Q/hard$n" change p2pm-000i-200-01 c1 $L4 2 "{\"put\": [{\"key\": [\"hard\", \"$n\"], \"value\": [\"accountant\"]}]}" > "$Q/hard$n.txt" 2>&1 & HARD="$HARD $!"
 done
-sleep 0.3; kill -9 "$(cat "$Q/pid/manage")"; wait $HARD; rm "$Q/pid/manage"
+end=$((SECONDS + 10)); until grep -qs '^ok' "$Q"/hard*.txt || [ $SECONDS -ge $end ]; do sleep 0.01; done   # the first change has its ok
+kill -9 "$(cat "$Q/pid/manage")"; wait $HARD; rm "$Q/pid/manage"
 M=$M2 release
 manager; health healthy "$M"; wait_node "$N1"; sleep 3
 jq -cR --arg l "$L4" 'fromjson? | select(.kind == "data_changed" and .lock == $l)' "$Q"/log/changes*.jsonl | jq -sc 'unique_by(.id) | .[].added[]?' > "$Q/hard.keys"
@@ -1124,6 +1126,7 @@ for n in $(seq 20); do
   [ "$there" = "$(grep -cxF "[\"hard\",\"$n\"]" "$Q/hard.keys")" ] || silent=$((silent + 1))
 done
 verdict 0 $lost "changes with an ok that are gone"; verdict 0 $silent "changes without exactly one (1) record"
+verdict true "$(grep -qs '^ok' "$Q"/hard*.txt && echo true)" "at least one (1) change had its ok before the stop"
 stop manage2
 ```
 
