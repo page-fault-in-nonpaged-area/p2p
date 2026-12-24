@@ -486,7 +486,7 @@ A bundle release first sends the newest root that the database already has. If c
 - **A version whose policy does not load stops nothing.** Only this version is refused on the nodes (FR-052). p2p-m loads every policy at the first build of a process and after a change by hand, and shows in its health check how many do not load (M19 in `records.md`, section 7.3).
 - **An entry that does not fit its contract, or a contract that is no contract, stops the bundle release.** Only a change by hand can bring one, because p2p-m checks every request. p2p-m notes the lock, the version, the data set, and the key in `problem_detail` of the table `bundle_release`. The health check only says that there is such a place (M26 in `records.md`, section 7.3). p2p-m still accepts changes, but no node gets any of them until someone corrects the entry or the contract. The next bundle release then brings everything.
 - A bundle that a node refuses as a whole (section 9.2) never leaves p2p-m. The health check then says that the bundle release is late (M25).
-- Each new root also gives the exact size of the bundle, with each file one (1) time. p2p-m writes it into `bundle_bytes`, and the limit on the whole bundle uses it (FR-030). Until then, p2p-m adds an estimate for each change.
+- Each new root also gives the exact size of the bundle, with each file one (1) time. p2p-m writes it into `bundle_bytes`, and the limit on the whole bundle uses it (FR-030). Until then, p2p-m adds an estimate for each change (`data-model.md`, section 16).
 
 ### 8.3 Upload of a file
 

@@ -675,6 +675,11 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 
 - **No other operation can get `over_limit`.** This includes `change_data` that leaves `Lock.space` the same or smaller, also if `Bundle.size` grows. Reason: two (2) versions can share a part. A removal in only one (1) of them then adds a file, and a limit must never stop a removal.
 - `Bundle.size` counts only if the change makes it larger. No limit stops a change that makes it smaller.
+- **p2p-m estimates how much a change adds to `Bundle.size`.** The next bundle release writes the exact size, normally within five (5) seconds. The rules of the estimate:
+  - Only filled data sets count, because the bundle has no others.
+  - An entry that a change writes into several versions counts one (1) time.
+  - Data that another version of the same lock can still have frees nothing. So the end of one of two (2) versions with the same data leaves the estimate as it was.
+  - Close to the limit, p2p-m can thus refuse a change with `replace_all` for several versions, although the bundle gets smaller. Then remove data first.
 - A value that is exactly the limit is allowed.
 - **The `message` of `over_limit` gives the limit from the setting, never the default.** The number stands in digits, with a comma for thousands: `p2p-m already has 10,000 apps.` With `limits.apps: 250`, it is `p2p-m already has 250 apps.` The words are those of the examples in `p2p-m.openapi.yml`, and of the table below.
 - A size stands with the largest unit that gives a whole number, and one (1) space: `The locks of an owner already hold 50 MiB.` The units are KiB, MiB, and GiB.
@@ -705,7 +710,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | A deletion with a query or a body | `This operation deletes the whole app, so it accepts no key.` The end is `no key` if the query has `key`, otherwise `no query`, and `no body` if only a body is there |
 | An unknown parameter | `The query has a parameter that p2p-m does not know.` |
 | A parameter that is there two (2) times | `The query has the parameter after two (2) times.` |
-| `after`, `lock`, `app`, or `copied_from`, or `search` with the character U+0000 | `The value of after is not valid.` |
+| `after`, `lock`, `app`, or `copied_from`, or `search` with the character U+0000 or with bytes that are no UTF-8 | `The value of after is not valid.` |
 | `pending`, `confirm`, or the part `copy_data` | `The value of pending must be true or false.` |
 | `key` of a change in `metadata` | `The parameter key is missing.`, `The parameter key has a wrong form.` |
 | The body is too long | `The body is larger than 1 MiB.`, with the limit of the operation |
@@ -720,7 +725,7 @@ A dump writes `null` for a contract that is not valid JSON, and U+FFFD for bytes
 | `built_in` | `p2p-m does not know this built-in policy.` |
 | The form of a contract (section 9) | `The contract is not valid JSON.`, `The contract has a field that p2p-m does not know.`, `The contract has a field two (2) times.`, `The contract has a wrong form.` |
 | A field of the body | `The <name> is missing.`, `The <name> has a wrong form.` An empty `name`, `description`, or `revision` counts as missing |
-| The character U+0000 in a name, a description, a reason, the metadata, or a key of an entry | `The <name> has a wrong form.`, with the field of the body, such as `The description has a wrong form.`, `The metadata has a wrong form.`, or `The put has a wrong form.` For the parameter `key` it is `The parameter key has a wrong form.` A value of an entry can have this character |
+| The character U+0000 in a name, a description, a reason, the metadata, or a key of an entry | `The <name> has a wrong form.`, with the field of the body, such as `The description has a wrong form.`, `The metadata has a wrong form.`, or `The put has a wrong form.` For the parameter `key` it is `The parameter key has a wrong form.`, also with bytes that are no UTF-8. A value of an entry can have this character |
 | A text that is too long | `The name has more than 200 characters.` The same with `description` and 4,000, and `reason` and 1,000 |
 | `remove` together with `replace_all` | `The body has remove, but replace_all does not accept it.` |
 | An empty key in `metadata` | `A key in metadata is empty.` |

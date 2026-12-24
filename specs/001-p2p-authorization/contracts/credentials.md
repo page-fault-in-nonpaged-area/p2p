@@ -117,9 +117,9 @@ The header has this form: `Authorization: Bearer p2p_ap_xHJj-pAQouAQMIL3BSd_tljR
 - A service never decodes a credential from a request. Only `create_app` and the command `p2p` work with the 32 bytes.
 - If a step from 1 to 5 fails, the answer is 401. It is the same whether or not an app exists (FR-016).
 - Every 401 has the headers `WWW-Authenticate: Bearer` and `Connection: close`.
-- Every other answer that a client gets without a valid credential also closes the connection: the health check, a plain 404 or 405, `create_app`, and every 503. Reason: an open connection needs about 54 KB of memory, and a stranger could otherwise keep each one open for a minute. This makes an attack harder, but does not stop it: a silent connection still stays for 5 to 10 seconds. So only the network of the apps may reach a node, and only the network of the company may reach p2p-m.
+- Every other answer that a client gets without a valid credential also closes the connection: the health check, a plain 404 or 405, `create_app`, `release_bundle`, and every 503. Reason: an open connection needs about 54 KB of memory, and a stranger could otherwise keep each one open for a minute. This makes an attack harder, but does not stop it: a silent connection still stays for 5 to 10 seconds. So only the network of the apps may reach a node, and only the network of the company may reach p2p-m.
 - A credential in an address or in a body is never read as a credential. The request then has no proof, and gets 401. At an operation without a credential, it has an unknown parameter or field.
-- `create_app`, both health checks, and the local port (section 5) do not look at the header at all, also if it is wrong.
+- `create_app`, `release_bundle`, both health checks, and the local port (section 5) do not look at the header at all, also if it is wrong.
 
 **Connections.** A connection proves nothing. Each request carries its own credential, and the service checks each one. FR-044 and FR-047 say that the end of a credential also ends its connections. This is how: the next request on such a connection gets 401, and `Connection: close` then ends the connection. Before that request, the open connection can do nothing.
 
