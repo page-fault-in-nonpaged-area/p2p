@@ -75,10 +75,11 @@ SELECT i.count, r.released, r.problem, r.problem_detail FROM installation i, bun
 
 ```sql
 CREATE ROLE p2p_m LOGIN PASSWORD '…';
+GRANT p2p_m TO CURRENT_USER;
 CREATE DATABASE p2p OWNER p2p_m;
 ```
 
-p2p-m makes the tables itself at its first start.
+Only an administrator who is no superuser needs the second line, as with a managed database. p2p-m makes the tables itself at its first start.
 
 **Each person has a user of their own,** and never uses the one of p2p-m. The name of this user is in the log of changes. The administrator runs this one (1) time in the database `p2p`, after the first start of p2p-m:
 
@@ -96,6 +97,8 @@ And this for each person:
 CREATE ROLE anna LOGIN PASSWORD '…' IN ROLE p2p_repair;
 ALTER ROLE anna SET idle_in_transaction_session_timeout = '15s';
 ```
+
+Before the restore of a backup into an empty database, only the first line of `p2p_repair` works, because the tables are missing. The backup brings the rights.
 
 With these rights, a person cannot change the number of the newest change, the log of changes, or a stored policy file. They cannot switch off the triggers that count and log a change.
 
