@@ -686,7 +686,7 @@ At most one of them applies. The first one that fits counts.
 
 | # | Text | Appears | Ends |
 |---|---|---|---|
-| M3 | `p2p-m cannot reach the storage.` | The last bundle release of any p2p-m got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket. | The next bundle release works. |
+| M3 | `p2p-m cannot reach the storage.` | The last bundle release of any p2p-m got no answer, 429, 5xx, or an answer that no other row names, such as 404 for a missing bucket, or something that is no bundle in place of the root. | The next bundle release works. |
 | M4 | `The storage refuses the key of p2p-m.` | It got 401 or 403, or the host could not get its own access to the storage. Or the p2p-m had no usable key since its start. It then sends no request, and M13 applies too. | same |
 | M25 | `The bundle release is late, so nodes may not have the last changes.` | The last time that the storage had everything, or took a new root, is more than 31 seconds ago. | A bundle release works. |
 | M26 | `p2p-m cannot release a bundle, because data does not fit its contract. The table bundle_release of the database names the place.` | An entry does not fit its contract, or a contract is no contract. Only a change by hand can cause this. The column `problem_detail` names the first place that p2p-m found, such as `Lock lock_b7x4t1n8, version 1, data set roles, key acme 42.` For a wrong contract it ends with the version or the data set. The key is masked (1.3), and cut after 64 characters. | Someone corrected it, and the next bundle release works. |
@@ -699,6 +699,7 @@ At most one of them applies. The first one that fits counts.
 | M15 | `p2p-m cannot use the files with its certificate.` | as D24 | as D24 |
 | M16 | `p2p-m cannot use the file with its signing key.` | as D23. p2p-m keeps the last key that worked. | as D23 |
 | M17 | `The new signing key does not belong to a key in check_keys.` | The file has a right key, but its public key is not in `check_keys`. | The file has a key that belongs to `check_keys`. |
+| M28 | `p2p-m cannot check the present bundle, because check_keys does not have its key.` | No key in `check_keys` of this p2p-m accepts the signature of the newest root in the database. Another p2p-m made it with a new signing key. | `check_keys` has the key, or a p2p-m signs the next root with a key that it has. |
 | M18 | `p2p-m cannot use the file with the token for its log of changes.` | as D26 | as D26 |
 | M19 | `p2p-m cannot load one (1) policy.` or `p2p-m cannot load <n> policies.` | The policy file of a stored version does not load, as in D15. p2p-m stops no change and no bundle release because of it (`storage-format.md`, section 8.2). Example: a version from another release, after an update of p2p-m. p2p-m tries every file again at the first new bundle after its start, and after a change by hand. | All versions load, or the version is deleted. |
 | M20 | `The scheduler no longer calls p2p-m.` | For sixty (60) seconds, nobody called an operation of the local port (FR-065). The time begins when p2p-m opens this port. `GET /health` does not count. | with the next call |

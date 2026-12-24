@@ -235,14 +235,14 @@ The service writes one of these texts into `problems` of its health check, and o
 | Token for records or for the log of changes | `The node cannot use the file with the token for its records.` | `p2p-m cannot use the file with the token for its log of changes.` |
 | Public key of the signing key is not in `check_keys` | | `The new signing key does not belong to a key in check_keys.` |
 
-Order for a new signing key, with these files (FR-057):
+Order for a new signing key, with these files (FR-057). A p2p-m without the new key in `check_keys` cannot judge a bundle that another one signed with it. It then makes no bundle release (M28 in `records.md`, section 7.3), so do step 1 completely before step 2:
 
 1. Add the new public key to `check_keys` of every node and of p2p-m, and restart them one after the other.
 2. Replace the content of `signing_key_file` of every p2p-m. p2p-m needs no restart. Wait until the log of every p2p-m has the line `A file with a secret was read again.` for `signing_key_file`.
 3. Call `POST /v1/bundle/release` until the answer has the status 200, and note its number. Go on only if the health check of every p2p-m then shows no problem with the signing key. Take the old key out of `check_keys` of each node that has shown this number or a higher one for at least one (1) minute and has no problem with its bundle, and restart it. Reason: a node uses a new bundle shortly before it saves it, and a node that could not save still has the old signature on its disk.
 4. Take the old key out of `check_keys` of p2p-m, and restart it.
 
-**After a loss of the signing key**, the order is the same, except for one (1) thing. p2p-m does not start without the file, so in step 1 restart the nodes first, and put the new file into its place before you restart p2p-m. The first bundle release after this start already has the new signature. Then go on with step 3.
+**After a loss of the signing key**, the order is the same, except for one (1) thing. p2p-m does not start without the file, so in step 1 restart the nodes first. Then stop every p2p-m, put the new file into its place, and start them again. The first bundle release after this start already has the new signature. Then go on with step 3.
 
 ## 8. Folders and places for records
 

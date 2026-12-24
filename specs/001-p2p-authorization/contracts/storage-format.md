@@ -458,7 +458,7 @@ A bundle release then brings every change up to a number into the storage. Three
 | `serve`, before it opens its ports | It only looks at the storage and judges what is there (section 8.5), for a maximum of five (5) seconds. Then it opens its ports in any case. Reason: a p2p-m with an older database from a backup would otherwise accept changes before anyone looked |
 
 - **Only one (1) bundle release works at a time, for all p2p-m together.** It holds a lock on the row of the table `bundle_release`. If its p2p-m dies or hangs, the database gives the lock back after a maximum of fifteen (15) seconds, and any other p2p-m goes on.
-- One (1) call works for a maximum of five (5) minutes. It goes on to its end, also if its caller goes away.
+- One (1) call works for a maximum of one (1) hour. It goes on to its end, also if its caller goes away. Reason: a large bundle needs this time on a slow line, and each single request and each answer of the database has its own shorter limit.
 - When p2p-m stops, a bundle release that runs can end within the twenty (20) seconds of the stop (`commands.md`, section 3.3). If it is cut, nothing is lost (section 8.6).
 - `POST /v1/bundle/release` answers 503 `not_released` if its own try fails, or if the thirty (30) seconds are over. The changes stay in the database, and the next call of the scheduler tries again.
 
@@ -470,7 +470,7 @@ A bundle release first sends the newest root that the database already has. If c
 
 1. Take the lock on `bundle_release`. If another p2p-m has it, end.
 2. Read the root of the storage. If this fails, note the problem, and end.
-3. Judge this root with section 8.5.
+3. Judge this root with section 8.5. If p2p-m would stop, and no key in `check_keys` accepts the signature, it waits one (1) second, reads the root again, and judges this answer. Reason: an answer can arrive damaged one (1) time. A root that is missing at this second look does not begin a new series.
 4. If the storage must get the root of the database, send it (section 8.4). If this fails, note the problem, and end.
 5. Note that the storage has every change up to the number of this root (`released`), and that no problem is there. If p2p-m just sent the root, or if no change waits, also note the time (`done_at`).
 
@@ -537,9 +537,11 @@ p2p-m reads the root of the storage before each PUT of a root, and at least ever
 | Our installation, a right signature, and a lower number | A write came late, or never came | Sends `root`, if there is one |
 | Nothing. The storage never had a bundle of this series (`released` is 0), and p2p-m has not stopped | A new installation, or a new series | Sends `root`, if there is one |
 | Nothing in every other case | A person decided for this database, or someone emptied the storage | Begins a new series (section 8.8). If p2p-m stopped, it waits sixty (60) seconds first |
+| Something that is no bundle at all, such as the page of a proxy, and p2p-m has not stopped | Not the storage answered, or someone wrote there by mistake | Ends the bundle release with the problem `no_answer` |
+| Anything else, but no key in `check_keys` accepts the signature of `root` in the database | This p2p-m misses the check key of another p2p-m, so it cannot judge | Ends its bundle release, and notes nothing in the database. Its own health check says so (M28 in `records.md`, section 7.3) |
 | Anything else: a higher number, the same number with other bytes, another installation, or a wrong signature | This database is older than the storage, or another p2p-m writes there | **Stops** |
 
-"Nothing" is only 404 with the code `NoSuchKey`. A signature is right if one (1) of the keys in `check_keys` accepts it.
+"Nothing" is only 404 with the code `NoSuchKey`. A signature is right if one (1) of the keys in `check_keys` accepts it. A file is no bundle if it is longer than a root can be, or if it does not have the form of section 3 and the `payloadType` of a bundle.
 
 **When p2p-m stops**, every p2p-m refuses every request at its public port with `not_ready`, except `GET /health` (M24 in `records.md`, section 7.3). No p2p-m writes to the storage or deletes there. The nodes keep their bundle, and continue to decide.
 
@@ -573,12 +575,15 @@ No change is ever lost, because the database has each one before p2p-m answers. 
 3. It deletes every file that is older than ten (10) minutes and that `root` does not name, directly or through a shard. It sends sixty-four (64) deletions at the same time.
 4. At the end, it notes the time in `cleaned_at`.
 
-- It gives the lock back after a maximum of one (1) second, and then goes on with steps 2 and 3. A bundle release thus never waits long for it.
+- It gives the lock back after a maximum of one (1) second, and then goes on with steps 2 and 3. If changes wait, it first pauses for a maximum of two (2) seconds. A bundle release thus never waits long for it.
+- **It deletes nothing while it cannot read a shard that `root` names.** The next call tries again. If a new root is on its way into the storage, the cleaning waits for it.
 - The ten (10) minutes protect the files of a bundle release whose root is not in the storage yet.
 - A node that still downloads an older bundle can get 404 for a deleted file. It then reads the root again (section 9.1).
 - A file whose deletion fails stays until the next cleaning. An answer 404 counts as deleted.
 - A file is thus gone within one (1) hour after the last root that named it (FR-037). If no cleaning was complete for more than one hour, the health check says so (M10 in `records.md`, section 7.3).
-- **It also finds missing files.** If `root` is still the one from before the list, a file that it names is not in the list, and a GET of this file gives 404 too, p2p-m begins a new series (section 8.8). Every file then goes up again.
+- **It also finds missing files.** If a file that `root` already named before the list is not in the list, `root` still names it, and a GET of this file gives 404 too, p2p-m begins a new series (section 8.8). Every file then goes up again. This also works while bundle releases go on.
+- **A deletion without an answer can still arrive later,** also after a new upload of the same file. The next cleaning then finds the missing file.
+- p2p-m does not notice a file whose content someone replaced. The nodes refuse it, keep their bundle, and say so in their health check. A person deletes the wrong file, and the next cleaning finds that it is missing.
 - It also deletes the marks that section 7.2 names.
 - While nothing calls `clean_storage`, nothing is deleted from the storage.
 
