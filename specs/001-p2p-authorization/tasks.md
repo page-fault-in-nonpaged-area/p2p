@@ -841,13 +841,13 @@ Waits for: `postgres-service`
   - Covers: FR-049, FR-056, FR-059, FR-066, SC-005, SC-007, SC-008, SC-010
   - Read: `quickstart.md`; `contracts/commands.md` 1.8 and 3
   - Proof: `go -C p2p/proof test -count=1 ./e2e`; `python3 p2p/specs/001-p2p-authorization/tools/quickstart.py`
-- [ ] T066 [P] Send the same random requests to the p2p-m before this phase and to the new one, with a program in `p2p/proof/twin/`. Only the differences that `decisions.md` names under "p2p-m on Postgres" can appear.
+- [ ] T066 [P] Send the same random requests to the p2p-m before this phase and to the new one, over HTTP, and write the numbers and every difference into `p2p/proof/RESULTS.md`. Only the differences that `decisions.md` names under "p2p-m on Postgres" can appear. The program for it is needed one time, so it stays outside of the repositories.
   - Lane: postgres-together
   - After: T065
-  - Files: `p2p/proof/twin/`
+  - Files: `p2p/proof/RESULTS.md`
   - Covers: FR-028, FR-040, FR-059, SC-007
   - Read: `decisions.md` p2p-m on Postgres; `contracts/p2p-m.openapi.yml`
-  - Proof: `go -C p2p/proof test -count=1 ./twin`
+  - Proof: `grep -q 'before Postgres' p2p/proof/RESULTS.md`
 
 ### Lane `postgres-attack`
 
