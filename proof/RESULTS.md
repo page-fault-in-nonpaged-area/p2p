@@ -2,7 +2,7 @@
 
 What the tests showed for each success criterion of [spec.md](../specs/001-p2p-authorization/spec.md). [README.md](README.md) says how to run sections 2 to 4 again.
 
-- **Programs:** p2p-d `f8b5418`, p2p-m `bf9fe77`, OPA v1.23.3, Go 1.26.12. Where another state was measured, the text says so.
+- **Programs:** p2p-d `e9cf23d`, p2p-m `afba43e`, OPA v1.23.3, Go 1.26.12. Section 5 says which numbers come from an earlier state.
 - **Machine:** a virtual machine with 20 processors and 12 GB of memory, on a laptop. Other people work on it too. During the speed comparison, the faults, and SC-003, nothing else of p2p ran on it.
 - **Date:** 2026-12-23.
 
@@ -11,7 +11,7 @@ What the tests showed for each success criterion of [spec.md](../specs/001-p2p-a
 - **Passed:** nine (9) of the twelve criteria: SC-003, SC-004, and SC-006 to SC-012. SC-007 and SC-010 ran with two (2) nodes.
 - **Open:** speed (SC-001), reliability (SC-002), and delivery to 100 nodes (SC-005).
 - **Speed:** p2p-d answered about three times as many questions each second as OPA in the fastest setup that we found, and about four times as many as OPA with its default. This is no proof for SC-001 yet: only one of five checks ran with three of ten rounds, and OPA differed from itself by much more than 5%.
-- **Reliability:** p2p-d gave no wrong answer in any fault, and never crashed. It does not meet SC-002 yet, because a restart takes it up to 0.16 seconds longer than OPA (section 4).
+- **Reliability:** p2p-d gave no wrong answer in any fault, and never crashed. SC-002 is still open, because it wants ten rounds of each fault, and most faults ran one time. In 16 of 18 rows, p2p-d meets the targets (section 4).
 - **Not tried:** a real storage such as R2 or S3. All tests use a test server for S3 (section 6).
 
 **Two (2) points need the project owner:**
@@ -23,7 +23,7 @@ What the tests showed for each success criterion of [spec.md](../specs/001-p2p-a
 | Criterion | How it is proven | Result |
 |---|---|---|
 | SC-001 speed | `run.sh`, section 3 | **Open.** p2p-d was 3.2 times as fast as OPA in the first check, with a 95% range of 1.5 to 6.7. Three rounds ran, not ten, and OPA differed from itself by more than 5% |
-| SC-002 reliability | `faults`, `TestCompare`, section 4 | **Open.** No wrong answer and no crash in any fault. Against OPA, one round ran, not ten. In 14 of its 18 rows, p2p-d meets the targets. In four rows it does not: after a start, it answers up to 0.16 seconds later than OPA |
+| SC-002 reliability | `faults`, `TestCompare`, section 4 | **Open.** No wrong answer and no crash in any fault. Against OPA, one to three rounds ran, not ten. In 16 of 18 rows, p2p-d meets the targets. In the other two, it answers 0.03 and 0.05 seconds later than OPA after a start |
 | SC-003 mistake of a team | `faults`, `TestMistakeOfOneTeam`, with `-long -alone` | **Passed.** 12.2 million questions in ten minutes, all right, the longest after 42 ms. The limit is 200 ms |
 | SC-004 never open by accident | The tests of `pkg/guard` in p2p-d, and `e2e`, `TestEveryReasonOfTheGuard`, with both real programs | **Passed.** The block stayed closed in all 182 failure cases of the package, and for every reason that a real node or a false one can cause |
 | SC-005 delivery | `e2e`, `TestDeliveryToAHundredNodes` | **Open.** The test machine has too little memory for 100 nodes, and too few processors for 100 large replacements at the same time. In three runs with earlier programs of the same day, 32 to 89 nodes had each small change after 7.6 seconds at most, and 12 to 17 nodes had a replacement of 100,000 entries after 9.2 seconds at most. The limit is 10 seconds |
@@ -37,7 +37,7 @@ What the tests showed for each success criterion of [spec.md](../specs/001-p2p-a
 
 ## 3. Speed against OPA (SC-001, SC-011)
 
-Three rounds of the first check, `entries-100k`, with today's programs. TLS and decision records are on for both systems, and each system has four processors. The table has the middle round, and in brackets the lowest and the highest one:
+Three rounds of the first check, `entries-100k`. TLS and decision records are on for both systems, and each system has four processors. The table has the middle round, and in brackets the lowest and the highest one:
 
 | System | Questions per second | Processor time for each | 99% of the answers within, at half of the load that OPA can take | Highest memory |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ Three rounds of the first check, `entries-100k`, with today's programs. TLS and 
 
 ## 4. Faults against OPA (SC-002)
 
-SC-002 asks for ten rounds of each fault, and one hour for fault 3. This table has one (1) round of each fault with the programs of today, and one minute for fault 3. `faults` also runs every fault one time against p2p-d alone and checks more there: 37 tests passed, and none failed.
+SC-002 asks for ten rounds of each fault, and one hour for fault 3. This table has one (1) round of each fault, and three (3) rounds of fault 12, and one minute for fault 3. `faults` also runs every fault one time against p2p-d alone and checks more there: 37 tests passed, and none failed.
 
 | Fault | Runs | Unanswered, p2p-d | OPA | Wrong answers, p2p-d | OPA | Newest bundle after, p2p-d | OPA | Crashes, p2p-d | OPA |
 |---|---|---|---|---|---|---|---|---|---|
@@ -97,8 +97,8 @@ SC-002 asks for ten rounds of each fault, and one hour for fault 3. This table h
 | 9. one thousand changes | 1 + 1 | 0% | 0% | 0 | 0 | 4.9 s | 4.6 s | 0 | 0 |
 | 10. a new data set of one million entries | 1 + 1 | 0% | 0.021% | 0 | 0 | 8.3 s | 10.1 s | 0 | 0 |
 | 11. the receiver of the records is silent | 1 + 1 | 0% | 1.495% | 0 | 0 | 5.3 s | 5.5 s | 0 | 0 |
-| 12. stop while busy | 1 + 1 | 2.967% | 2.309% | 0 | 0 | 0.5 s | 1.3 s | 0 | 0 |
-| 12. stop without a new bundle | 1 + 1 | 2.431% | 1.842% | 0 | 0 | 0.4 s | 0.4 s | 0 | 0 |
+| 12. stop while busy | 3 + 3 | 2.294% | 2.195% | 0 | 0 | 0.5 s | 1.3 s | 0 | 0 |
+| 12. stop without a new bundle | 3 + 3 | 1.628% | 1.937% | 0 | 0 | 0.4 s | 0.4 s | 0 | 0 |
 | 13. kill and restart | 1 + 1 | 2.124% | 2.015% | 0 | 0 | 0.5 s | 1 s | 0 | 0 |
 | 13. kill without a new bundle | 1 + 1 | 1.416% | 1.844% | 0 | 0 | 0.3 s | 0.5 s | 0 | 0 |
 | 14. hostile questions | 1 + 1 | 0% | 3.989% | 0 | 0 | 5.3 s | 5.9 s | 0 | 0 |
@@ -106,10 +106,11 @@ SC-002 asks for ten rounds of each fault, and one hour for fault 3. This table h
 
 Neither system crashed in any fault.
 
-**Where p2p-d misses the target.** SC-002 allows p2p-d ten percent (10%) more time than OPA, and 0.1 percentage points more unanswered questions. p2p-d is outside of that in four (4) of the 18 rows. Three older rounds with earlier states of the same day show the same, so this is not chance.
-- **Fault 12, a stop.** 2.97% against 2.31% with a new bundle, and 2.43% against 1.84% without one. A node with idle connections needs 0.20 seconds to stop, and nearly all of it is waiting: at each of its two ports, the HTTP library looks only every 0.1 seconds whether the last connection has ended. The next version should repair this.
+**Where p2p-d misses the target.** SC-002 allows p2p-d ten percent (10%) more time than OPA, and 0.1 percentage points more unanswered questions. p2p-d is outside of that in two (2) of the 18 rows. Three older rounds with earlier states of the same day show the same, so this is not chance.
 - **Fault 13, a kill, with a new bundle.** 2.12% against 2.02%. A node looks for a newer bundle before it answers (FR-053), and SC-002 does not count this wait against p2p-d. Without a new bundle, p2p-d is faster than OPA.
 - **Fault 1, a start without a saved bundle.** 0.45 s against 0.40 s. We do not know the cause yet.
+
+**Fault 12, a stop, is repaired.** Before the last change of the programs, p2p-d left 2.97% unanswered with a new bundle, and OPA 2.31%. Now it is 2.29% against 2.19%, and without a new bundle 1.63% against 1.94%. The HTTP library looks only every 0.1 seconds whether the last connection has ended, one time for each of the two ports. Both services now end a connection without a request themselves. With a new bundle, p2p-d is only just within the allowed 0.1 percentage points. The rest is its look for a newer bundle before the first answer (FR-053), which SC-002 does not count.
 
 **One round is not enough for a single row.** In the three older rounds, 8,760 questions arrived each second, and these rows of OPA were different: it left 78 to 80% unanswered in fault 8, 74 to 76% in fault 11, and at most 0.02% in fault 14.
 
@@ -126,7 +127,7 @@ Neither system crashed in any fault.
 - **Fault 8.** While a slow policy runs, OPA cannot finish a change of its data, and lets no new question begin until it has finished (`v1/storage/inmem/inmem.go`: `Commit` waits for all readers). p2p-d puts a new bundle beside the old one, and running questions keep the old one.
 - **Fault 11.** With its default buffer for records, OPA packs records under a lock that every decision needs (`v1/plugins/logs/sizeBuffer.go`). If the receiver does not answer, this can take most of its time. With the setting `buffer_type: event`, OPA left at most 0.01% of the questions unanswered in two older rounds.
 - **Faults 8 and 12.** p2p-d gets higher limits here, five (5) seconds and 10,000,000 steps for each decision. With the limits that the project delivers, it would stop the slow policy after 100 ms.
-- **Faults 12 and 13.** The share counts over 24 seconds, the same for both systems. For p2p-d, 2.97% are 0.71 seconds without an answer, and for OPA, 2.31% are 0.55 seconds.
+- **Faults 12 and 13.** The share counts over 24 seconds, the same for both systems. In fault 12 with a new bundle, 2.29% of p2p-d are 0.55 seconds without an answer, and 2.19% of OPA are 0.53 seconds.
 - **Fault 15.** Two times as many questions arrive as each system can handle. Both must refuse or lose about half of them. p2p-d stays below 200 ms for all its answers, and OPA does not. This run does not show that a node refuses early with 429. `TestFault15RefusesAtOnce` does.
 
 ## 5. Other numbers
@@ -136,7 +137,7 @@ Neither system crashed in any fault.
 | Every operation and every state code of both APIs, asked from outside | `e2e`, `TestEveryOperation` | 23 of 23 for p2p-d, 207 of 207 for p2p-m |
 | The guide [quickstart.md](../specs/001-p2p-authorization/quickstart.md), sections 3 to 11, step by step | `specs/001-p2p-authorization/tools/quickstart.py` | 447 checks, none wrong |
 | Both container images with their compose files, from a clean checkout | a program that is not published | 206 checks, none wrong |
-| Memory of the programs in these containers, with little data | the same | p2p-m at most 27 MB, a node at most 35 MB |
+| Memory of the programs in these containers, with little data | the same | p2p-m at most 27 MB, a node at most 36 MB |
 | A new container of a node, from `docker compose up` to its first right answer | the same | 1.7 s on a quiet machine, 3.0 s while many other checks ran |
 | p2p-m inside of 2 GB: a new version with 1,000,000 entries | by hand | 39 s, at most 1,263 MB |
 | p2p-m inside of 2 GB: 100 wrong contracts of 1 MiB at the same time | by hand | at most 253 MB |
@@ -144,7 +145,18 @@ Neither system crashed in any fault.
 | Random inputs for all readers of foreign bytes | the tests in p2p-d and p2p-m that begin with `Fuzz` | 64 tests for 30 seconds each, together 30 million inputs, and no finding. States of the last day had about 126 million more inputs |
 | Known weaknesses in the libraries | `govulncheck ./...` in both | none (database of 2026-12-16) |
 
-**Rows with earlier programs.** These ran two to three hours earlier, with p2p-d `1454ca1` and p2p-m `19a3667`: SC-003, the long search of SC-012, the guide, the 1.7 seconds of a new container, and the two rows about p2p-m with 2 GB. After them, only these parts of the programs changed:
+**Failed runs of the proof.** Four runs of the end-to-end tests failed this evening, and we found no mistake of the programs in them:
+- One stopped at a health check that took longer than one second, see SC-008 in section 2.
+- In two, `TestEveryOperation` counted a record that arrived two times as an error. This can happen when a stop interrupts `send_records`, and `records.md` allows it (chapter 2.5). It happened with the last programs and with the ones before. In 120 extra stops, no record was missing. The proof now accepts an identical record that arrives after the stop began, and nothing else.
+- The message of one run was not kept, so we only suspect the same cause.
+
+After the last repair of the proof, 15 complete runs passed, up to three at the same time. Ten (10) of them had the last programs, and five (5) the ones before.
+
+**Which programs had which test.** The last change is the faster stop of both services. With this last state ran: all tests of both repositories, the end-to-end tests, fault 12, and all 206 checks of both images.
+
+The speed, the memory, all other faults, the random kills, and the random inputs ran one to two hours before, with p2p-d `f8b5418` and p2p-m `bf9fe77`. Nothing but the stop changed after them.
+
+These ran two to three hours before that, with p2p-d `1454ca1` and p2p-m `19a3667`: SC-003, the long search of SC-012, the guide, the 1.7 seconds of a new container, and the two rows about p2p-m with 2 GB. After them, only these parts of the programs changed:
 - A name in a policy file can only have the letters `a` to `z` and `A` to `Z`, digits, and `_`.
 - p2p-m makes no save by itself any more after an outage of the storage.
 - Both images hold the licences of their libraries.

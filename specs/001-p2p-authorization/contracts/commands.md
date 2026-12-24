@@ -418,7 +418,7 @@ The steps 4 to 6 are the first run of `compare_state`. The program does not begi
 
 **Stop:**
 
-- SIGTERM or SIGINT, also during the start: it takes no new connection at both ports, finishes the requests that run, and finishes the save that runs, also one that `compare_state` completes. `clean_storage` ends after its present batch. `send_log` ends after its present try, or after 5 seconds (`records.md`, section 5). The limit for all of this is 20 seconds. Then it ends with 0. Lines of the log of changes that `send_log` has not sent wait in the data folder.
+- SIGTERM or SIGINT, also during the start: it takes no new connection at both ports, ends each connection that waits for its next request, finishes the requests that run, and finishes the save that runs, also one that `compare_state` completes. `clean_storage` ends after its present batch. `send_log` ends after its present try, or after 5 seconds (`records.md`, section 5). The limit for all of this is 20 seconds. Then it ends with 0. Lines of the log of changes that `send_log` has not sent wait in the data folder.
 - Longer than 20 seconds, or a second signal: it ends with 1. A save that did not finish is in `pending`, and the next start completes it. A client that stops in the middle of its body can hold the stop for all 20 seconds, and the code is then 1.
 - If a port stops working by itself, the whole program ends with 1. The last line of the log names this port. A panic in one (1) request does not end the program (`records.md`, section 5).
 - SIGHUP ends `serve` at once, as a crash does, and without a last line in the log. A closed terminal sends it, but Docker, systemd, and Kubernetes do not. Nothing is lost: the next start completes a save in `pending`.
@@ -709,7 +709,7 @@ p2p-d [--config <path>]
 **Stop:**
 
 - SIGTERM or SIGINT, also during the start: it does these steps, and ends with 0. A second signal ends it with 1.
-  1. It takes no new connection at both ports, and breaks off a `pull_bundle` and a `send_records` that run.
+  1. It takes no new connection at both ports, ends each connection that waits for its next request, and breaks off a `pull_bundle` and a `send_records` that run.
   2. It finishes the decisions, the dump, and the load that run. The ports have a maximum of 6 seconds for this. A request that still runs then can end without an answer, and the exit code is 1. The public port refuses a TLS handshake that begins after the signal. At both ports, a request whose header is not complete has a maximum of 5 seconds from the signal for the rest of it.
   3. It calls `send_records` once more itself. This last call also sends the records of the call that step 1 broke off (`records.md`, section 2.5). It works until the buffer is empty, for a maximum of 3 seconds. A request that still runs and ends in this time still gets its answer. What is left then is lost, and does not change the exit code.
 - SIGHUP ends the node at once, as a crash does. A closed terminal sends it, but Docker, systemd, and Kubernetes do not. The saved bundle stays right, and the records that wait in memory are lost.
