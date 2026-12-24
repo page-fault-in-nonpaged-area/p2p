@@ -834,7 +834,7 @@ Waits for: `postgres-service`
 
 Waits for: `postgres-service`
 
-- [ ] T065 [P] Give the programs in `p2p/proof/lab/` a Postgres and one bucket, and prove both programs together again from outside. Every command of `quickstart.md` runs without a wrong line.
+- [X] T065 [P] Give the programs in `p2p/proof/lab/` a Postgres and one bucket, and prove both programs together again from outside. Every command of `quickstart.md` runs without a wrong line.
   - Lane: postgres-together
   - After: T063
   - Files: `p2p/proof/lab/`, `p2p/proof/README.md`, `p2p/proof/go.mod`, `p2p/proof/go.sum`, `p2p/proof/e2e/main_test.go`, `p2p/proof/e2e/node_operations_test.go`, `p2p/proof/e2e/operations_test.go`, `p2p/proof/e2e/records_test.go`, `p2p/proof/e2e/rights_test.go`, `p2p/proof/e2e/secrets_test.go`, `p2p/proof/e2e/storage_test.go`, `p2p/proof/e2e/versions_test.go`, `p2p/proof/e2e/api/`

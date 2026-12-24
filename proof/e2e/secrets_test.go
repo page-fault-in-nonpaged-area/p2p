@@ -168,7 +168,7 @@ func replaceKeys(t *testing.T, l *lab.Lab, m *lab.Manager, n *lab.Node, secrets 
 		}
 	}
 	restart(l.CheckKey, checkKey)
-	before := m.Newest()
+	before := m.Release()
 	l.Write("signing-key", string(second))
 	if !lab.Until(20*time.Second, func() bool { return m.Newest() != before }) {
 		t.Error("p2p-m does not sign with the new key")
