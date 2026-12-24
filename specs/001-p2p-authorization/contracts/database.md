@@ -76,7 +76,7 @@ SELECT i.count, r.released, r.problem, r.problem_detail FROM installation i, bun
 ```sql
 CREATE ROLE p2p_m LOGIN PASSWORD '…';
 GRANT p2p_m TO CURRENT_USER;
-CREATE DATABASE p2p OWNER p2p_m;
+CREATE DATABASE p2p OWNER p2p_m ENCODING 'UTF8';
 ```
 
 Only an administrator who is no superuser needs the second line, as with a managed database. p2p-m makes the tables itself at its first start.
