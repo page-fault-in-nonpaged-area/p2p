@@ -10,9 +10,9 @@ Rationale: p2p guards the code of others. A lock that opens when it breaks is wo
 
 ### II. A Published Version Never Changes
 
-The policy and the contract of a published version MUST NOT change, not even with the master key. p2p MUST NOT move an app to another version unless the app asks for the current version. A policy MUST only ever meet the data of its own version. A number of a version MUST NOT be used again.
+The policy and the contract of a published version MUST NOT change, not even with the master key. The only exception is a person who changes the database of p2p-m by hand. p2p MUST NOT move an app to another version unless the app asks for the current version. A policy MUST only ever meet the data of its own version. A number of a version MUST NOT be used again.
 
-Rationale: a team must be able to rely on the version that it tested.
+Rationale: a team must be able to rely on the version that it tested. The exception exists because a person must be able to repair with SQL what the API cannot repair.
 
 ### III. A Decision Only Reads
 
@@ -28,9 +28,9 @@ Rationale: an outage of the management must not close every protected block of a
 
 ### V. Two Levels of Authority, and Secrets Shown Once
 
-Authority in p2p-m MUST come only from the secret of an app or from the one master key. p2p MUST show a secret only one time, MUST store only what cannot be turned back into it, and MUST accept credentials only in the header. No secret, pass, or key MAY appear in a log, a record, a bundle, or an error message.
+Authority in p2p-m MUST come only from the secret of an app or from the one master key. The only exception is a person who changes the database of p2p-m by hand. p2p MUST show a secret only one time, MUST store only what cannot be turned back into it, and MUST accept credentials only in the header. No secret, pass, or key MAY appear in a log, a record, a bundle, or an error message.
 
-Rationale: teams serve themselves, and the team that runs p2p can step in. Everything between these two levels would need rules of its own.
+Rationale: teams serve themselves, and the team that runs p2p can step in. Everything between these two levels would need rules of its own. The exception is the same as in principle II. The database decides who has this right.
 
 ### VI. Small Surface
 
@@ -46,7 +46,7 @@ Rationale: this is the reason to build p2p instead of using OPA.
 
 ## Technical Constraints
 
-- p2p is written in Go. Policies are Starlark. Both services speak HTTP over TLS. The storage is anything that speaks the S3 protocol and has conditional writes, such as Cloudflare R2 or Amazon S3.
+- p2p is written in Go. Policies are Starlark. Both services speak HTTP over TLS. The storage is anything that speaks the S3 protocol, such as Cloudflare R2 or Amazon S3. It only needs to read, write, delete, and list objects.
 - Everything that p2p-m puts into the storage MUST be signed, and nodes and p2p-m MUST check the signature before they use it.
 - Equal policy files MUST be stored one time.
 - Whoever controls the machines or the clocks of p2p is outside of what p2p defends against.
@@ -68,4 +68,4 @@ This constitution stands above other habits of the project. The specification sa
 - **Versioning**: MAJOR for a principle that goes or changes its meaning, MINOR for a new principle or section, PATCH for wording.
 - **Compliance**: every plan checks the principles by number. A plan that breaks one MUST name the reason in its section "Complexity Tracking", or change. Every review of a package checks the principles that its requirements touch.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-22
+**Version**: 2.0.0 | **Ratified**: 2026-12-22 | **Last Amended**: 2026-12-24

@@ -849,7 +849,7 @@ An app can save far more than the engine can. For a page with 50 rows, it can as
 
 ## p2p-m on Postgres
 
-On 2026-12-23, the project owner asked that several p2p-m can run at the same time, and that they can serve about 100 requests each second. On 2026-12-24, the project owner also asked for normal tables that a person can repair with SQL, and approved the tables. The decisions below replace the older ones that point here. The nodes, the Go package, and the form of the bundle stay as they are. [research.md](research.md#8-postgres) has the measurements. They come from test programs on a real Postgres, and not from the code of p2p-m.
+On 2026-12-23, the project owner asked that several p2p-m can run at the same time, and that they can serve about 100 requests each second. On 2026-12-24, the project owner also asked for normal tables that a person can repair with SQL, and approved the tables. The same day, the project owner approved the three changes to the [constitution](../../.specify/memory/constitution.md) that follow from this, as version 2.0.0. The decisions below replace the older ones that point here. The nodes, the Go package, and the form of the bundle stay as they are. [research.md](research.md#8-postgres) has the measurements. They come from test programs on a real Postgres, and not from the code of p2p-m.
 
 ### Postgres in place of the own part
 

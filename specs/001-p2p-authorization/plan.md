@@ -42,23 +42,19 @@ One choice carries the simplicity: no program does anything by itself. Everythin
 
 ## Constitution Check
 
-*Source: [constitution.md](../../.specify/memory/constitution.md), version 1.0.0. Checked before the research, after the design, again after the project owner asked for two repositories and for no background work, and again for Postgres.*
+*Source: [constitution.md](../../.specify/memory/constitution.md), version 2.0.0. Checked before the research, after the design, again after the project owner asked for two repositories and for no background work, and again for Postgres.*
 
 | Principle | How the plan keeps it | Result |
 |---|---|---|
 | I. Closed Unless the Answer Is Yes | The guard has one place that runs the block, after one comparison with `true`. Each way to fail has a named test ([guard.md](./contracts/guard.md)). | Pass |
-| II. A Published Version Never Changes | A version points to files named after their SHA-256. No operation replaces one. Version numbers only go up ([storage-format.md](./contracts/storage-format.md)). A person with rights in the database can still change a version with SQL (FR-066). The log of changes shows it. | Pass for p2p. Open for changes by hand, see below |
+| II. A Published Version Never Changes | A version points to files named after their SHA-256. No operation replaces one. Version numbers only go up ([storage-format.md](./contracts/storage-format.md)). A person with rights in the database can change a version with SQL, which this principle allows (FR-066). The log of changes shows it. | Pass |
 | III. A Decision Only Reads | One read-only snapshot for each question. Policies get no function that reads anything else ([policy-file.md](./contracts/policy-file.md)). | Pass |
 | IV. Decisions Continue Without the Management | A node saves its bundle on its own disk and starts from it. There is no address of p2p-m in its settings ([config.md](./contracts/config.md)). A dead scheduler makes a node degraded, and it goes on answering. | Pass |
-| V. Two Levels of Authority, and Secrets Shown Once | Only digests are stored. One function hides credentials in every text ([credentials.md](./contracts/credentials.md)). The local port has no credential, because only the host or the container can reach it, and it gives no data. The rights of a person in the database come from Postgres, and stand outside of the two levels (FR-066). | Pass for p2p. Open for changes by hand, see below |
+| V. Two Levels of Authority, and Secrets Shown Once | Only digests are stored. One function hides credentials in every text ([credentials.md](./contracts/credentials.md)). The local port has no credential, because only the host or the container can reach it, and it gives no data. The rights of a person in the database come from Postgres, and are the exception that this principle allows (FR-066). | Pass |
 | VI. Small Surface | 4 and 27 operations. Of the periodic operations, only `release_bundle` is a part of an API, because a person must be able to ask for the release. p2p-m has one new dependency and one more service beside it, Postgres, because several p2p-m need one common state ([decisions.md](./decisions.md#postgres-in-place-of-the-own-part)). No broker. | Pass |
 | VII. Measured Against OPA | The comparison is a program of its own, with its settings, policies, and questions. [proof/RESULTS.md](../../proof/RESULTS.md) has a first measurement. | Open until the ten rounds of SC-001 have run on a quiet machine |
 
-**Three sentences of the constitution are still open.** Only the project owner can approve an amendment.
-
-- The technical constraints say that the storage "has conditional writes". p2p-m needs none ([decisions.md](./decisions.md#no-write-with-a-condition)). A storage that has them still works.
-- Principle II says that the policy and the contract of a published version never change. The API and the commands keep this. A change by hand with SQL can break it (FR-066).
-- Principle V says that authority in p2p-m comes only from the secret of an app or from the master key. A person with rights in the database needs neither of them (FR-066).
+**The constitution changed for Postgres.** The project owner approved three changes on 2026-12-24, and they are version 2.0.0. A change by hand in the database is now the only exception to principles II and V, so that a person can repair what the API cannot repair (FR-066). The storage no longer needs conditional writes ([decisions.md](./decisions.md#no-write-with-a-condition)). A storage that has them still works.
 
 ## Project Structure
 
