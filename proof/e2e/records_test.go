@@ -58,20 +58,24 @@ func unlike(record, wanted object) []string {
 
 func (w *watcher) checkNodeRecords(l *lab.Lab, nodes ...*lab.Node) {
 	w.t.Helper()
-	recorded, others := map[string]bool{}, map[string]int{}
+	recorded, others := map[string]object{}, map[string]int{}
 	for _, n := range nodes {
 		health, err := n.Health()
 		if err != nil {
 			w.t.Fatal(err)
 		}
+		beforeStop := len(l.Receiver.Records(n.Name))
 		n.Stop()
 		count := map[any]float64{}
-		for _, record := range l.Receiver.Records(n.Name) {
+		for i, record := range l.Receiver.Records(n.Name) {
+			id := record["id"].(string)
+			if i >= beforeStop && reflect.DeepEqual(recorded[id], record) {
+				continue
+			}
 			w.checkTime(record)
 			count[record["kind"]]++
-			id := record["id"].(string)
 			switch made, known := w.answered[id]; {
-			case recorded[id]:
+			case recorded[id] != nil:
 				w.t.Errorf("the record %s is there two times", id)
 			case known:
 				w.checkQuestionRecord(l, record, made)
@@ -80,7 +84,7 @@ func (w *watcher) checkNodeRecords(l *lab.Lab, nodes ...*lab.Node) {
 			default:
 				others[nameOf(record["kind"], record["operation"], record["result"])]++
 			}
-			recorded[id] = true
+			recorded[id] = record
 		}
 		counted := health.Metrics
 		if counted["decisions"] != count["decision"] || counted["refused"] != count["refusal"] || counted["records_lost"] != 0.0 {
@@ -88,7 +92,7 @@ func (w *watcher) checkNodeRecords(l *lab.Lab, nodes ...*lab.Node) {
 		}
 	}
 	for id, made := range w.answered {
-		if !recorded[id] {
+		if recorded[id] == nil {
 			w.t.Errorf("no node has a record of %v, which got %s", made.question, made.answer.Body)
 		}
 	}
