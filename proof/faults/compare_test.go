@@ -110,6 +110,9 @@ func TestCompare(t *testing.T) {
 	if f.rate == 0 {
 		f.rate = steadyRate(t, f)
 	}
+	if f.rate <= 0 {
+		t.Fatal("nothing measured the rate, because -run leaves it out. Add it, as in -run 'TestCompare/(capacity|Fault03)', or give -rate")
+	}
 	all := append(slices.Clone(faults), fault{6, "the disk is full", fullDisk},
 		fault{12, "stop without a new bundle", stopWithoutChange}, fault{13, "kill without a new bundle", killWithoutChange})
 	for _, fault := range all {

@@ -1,6 +1,6 @@
 # Proof over both programs
 
-This module tests p2p-d, p2p-m, and the guard together. It uses them only from outside, as a team or a stranger would. It also compares p2p-d with OPA v1.23.3.
+This module tests p2p-d, p2p-m, and the guard together. It uses them only from outside, as a team or a stranger would. It also compares p2p-d with OPA v1.23.3. [RESULTS.md](RESULTS.md) has the results.
 
 The folders `p2p-d` and `p2p-m` must lie next to `p2p`, because the tests and tools build the programs from there.
 
@@ -18,10 +18,12 @@ The folders `p2p-d` and `p2p-m` must lie next to `p2p`, because the tests and to
 
 ```
 go test ./lab ./e2e/...           # 2 to 3 minutes
-go test ./e2e -long -timeout 60m  # also 100 nodes at the same time (SC-005)
+go test ./e2e -long -timeout 60m  # also waits until the files of deleted versions are gone
+go test ./e2e -long -alone -run TestDeliveryToAHundredNodes -timeout 60m -v  # SC-005. Only on a quiet machine
 ```
 
-- The test with 100 nodes needs a machine with 17 GB of memory. On a smaller one, it starts as many nodes as fit, says how many, and skips the result.
+- The test with 100 nodes needs 17 GB of free memory, and about 45 processors. A replaced data set of 100,000 entries costs each node up to two (2) seconds of processor time, and all nodes do this work at the same time.
+- On a smaller machine, it starts as many nodes as fit, says how many, and skips the result. Without `-alone`, it uses only a tenth of the processors.
 - Every program listens only on addresses of the own machine that begin with `127.`, and every file is in a temporary folder.
 - `lab/other.go` writes bundles that p2p-m would never write, such as one with a wrong signature. Only for this, the tests use `pkg/contract` and `pkg/credential` of p2p-d.
 
@@ -36,7 +38,7 @@ go test ./faults -opa <program> -run TestCompare -timeout 4h  # the same faults 
 ```
 
 - For a comparison that counts, add `-long` and a longer `-timeout`. Then it runs 10 rounds, and the outage of fault 3 lasts one (1) hour in each of them. `TestLongOutage` does this hour once for p2p-d alone.
-- `-results <file>` writes one line of JSON for each run. With `-run 'TestCompare/Fault(01|02)'`, you can split a comparison into parts that write to the same file.
+- `-results <file>` writes one line of JSON for each run. With `-run 'TestCompare/Fault(01|02)'`, you can split a comparison into parts that write to the same file. Such a part does not measure the rate, so give all parts the same `-rate`.
 - `-rate <number>` sets the questions each second. Without it, the comparison first measures what the slower system can do, and takes half of it. It measures after 40 seconds of full load, because many processors run faster for the first half minute.
 - `TestMistakeOfOneTeam` (SC-003) also takes `-rate`. Give it half of the questions that `node` answers in the check `entries-100k` of the speed comparison.
 - `TestFault06FullDisk` puts the data folder on a small volume of Docker (64 MB in memory), so it needs Docker and the image `alpine:3.23`. Without Docker it skips.
@@ -149,7 +151,9 @@ One command, in the folder `proof`. `<folder>` is any folder for the programs, t
 
 The folder `p2p-d` must lie next to `p2p`, because the tools build it and use its packages. OPA is built one time.
 
-The setups of OPA in `opa/setups.json` were the fastest ones in short tries. Other work ran on the machine at the same time. Run `./choose.sh <folder>` on a quiet machine first, and write the fastest ones there.
+The check `memory` needs 8 GB of free memory, because OPA needs more than 4.5 GB in it. Each system runs in a container that gets at most 7 GB. `-memory` changes this limit.
+
+The setups of OPA in `opa/setups.json` were the fastest ones in short tries. Other work ran on the machine at the same time. In runs of about a minute, OPA was faster with `GOGC=400` than with the default of Go, and needed more memory. So `opa` has this setting, and `opa-default` is the same setup without it. The checks `entries-1m` and `memory` keep the default, because the test machine does not have enough memory. Run `./choose.sh <folder>` on a quiet machine first, and write the fastest ones there.
 
 The command builds everything, makes the data, runs all checks, and prints a page with the losses first. `<folder>/results/<time>/` then holds the page, one JSON line for each run, the setups, and the policies. The questions are in `<folder>/work/<check>/`.
 

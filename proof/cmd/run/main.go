@@ -50,7 +50,7 @@ func main() {
 	flag.StringVar(&l.serverCPUs, "server-cpus", "0-3", "")
 	flag.StringVar(&l.loadCPUs, "load-cpus", "4-9", "")
 	flag.StringVar(&l.helperCPUs, "helper-cpus", "10-11", "for the receiver, the storage, and this program")
-	flag.StringVar(&l.memory, "memory", "4g", "")
+	flag.StringVar(&l.memory, "memory", "7g", "the most memory that the container of a system gets")
 	flag.IntVar(&l.threads, "threads", 6, "")
 	flag.IntVar(&l.connections, "connections", 60, "")
 	flag.Float64Var(&l.maxForeign, "max-foreign", 1, "a run is void if other work uses more processors than this")

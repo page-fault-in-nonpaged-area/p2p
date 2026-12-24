@@ -1,6 +1,19 @@
 {
  "entries-100k": {
   "opa": {
+   "name": "set-last, GOGC=400",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "environment": [
+    "GOGC=400"
+   ]
+  },
+  "opa-default": {
    "name": "set-last",
    "system": "opa",
    "bundles": [
@@ -49,6 +62,20 @@
  },
  "locks-10k": {
   "opa": {
+   "name": "single-last-o1-ro, GOGC=400",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-single-last-o1"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "read_optimized": true,
+   "environment": [
+    "GOGC=400"
+   ]
+  },
+  "opa-default": {
    "name": "single-last-o1-ro",
    "system": "opa",
    "bundles": [
@@ -74,6 +101,19 @@
  },
  "change-one": {
   "opa": {
+   "name": "set-last, GOGC=400",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "environment": [
+    "GOGC=400"
+   ]
+  },
+  "opa-default": {
    "name": "set-last",
    "system": "opa",
    "bundles": [
@@ -98,6 +138,19 @@
  },
  "change-all": {
   "opa": {
+   "name": "set-last, GOGC=400",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-set-last",
+    "data-set"
+   ],
+   "path": "/v1/data/locks/{lock}/allow",
+   "environment": [
+    "GOGC=400"
+   ]
+  },
+  "opa-default": {
    "name": "set-last",
    "system": "opa",
    "bundles": [
@@ -122,6 +175,19 @@
  },
  "rules": {
   "opa": {
+   "name": "rules-last, GOGC=400",
+   "system": "opa",
+   "bundles": [
+    "proof",
+    "policy-last"
+   ],
+   "path": "/v1/data/locks/allow",
+   "lock_in_input": true,
+   "environment": [
+    "GOGC=400"
+   ]
+  },
+  "opa-default": {
    "name": "rules-last",
    "system": "opa",
    "bundles": [
