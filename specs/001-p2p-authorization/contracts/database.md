@@ -165,6 +165,9 @@ UPDATE apps SET name = 'billing' WHERE id = 'app_k3v9q2m7';
 - Version 15 or newer, with the encoding UTF8. No extension.
 - One (1) database for one (1) installation. Every p2p-m of this installation uses it.
 - A user that owns the database and its tables, and is no superuser.
+- The primary server. p2p-m does not work with a copy that only follows another server.
+- `session_replication_role` must not be `replica` for the user of p2p-m. Otherwise the triggers are off, and p2p-m refuses every request.
+- p2p-m sets everything else that it needs in each transaction, such as the form of dates, the limits of time, and `synchronous_commit = on`. The settings of the server, the database, and the user do not change what it stores.
 - A backup. `commands.md`, section 3.6, says what to do after someone restores it.
 
 **A release of p2p-m can bring changes of the tables.** Each change is an SQL file with a number, and the table `schema_migrations` holds the numbers that ran. `p2p-m serve` and each host command run the missing ones before they use the tables.
@@ -179,6 +182,29 @@ UPDATE apps SET name = 'billing' WHERE id = 'app_k3v9q2m7';
 - Each person with the rights of section 4 can give every app every access. With the digest of an own secret, they can act as any app.
 - A superuser, and the user of p2p-m, can also switch off the triggers. Their change then has no number and no line in the log of changes.
 - No row has a signature, so p2p-m cannot tell a repair from an attack.
+- Whoever can create functions in the schema `public` can change what p2p-m reads and writes. Only the owner of the database can do this by default. Do not give anyone else this right.
 - A person who can only read the database sees all policies and entries, but no secret and no pass.
 - Everyone with a login can hold up p2p-m, for example with a lock that they never release. No change gets lost, and the health check says what waits.
 - A deletion takes the content away from every query at once. The files, the log, and the backups of Postgres can keep it for longer.
+
+## 8. When a p2p-m hangs
+
+**Postgres ends what a p2p-m leaves open,** and the other p2p-m go on. No change gets lost.
+
+| What happens to this p2p-m | When the others go on |
+|---|---|
+| Its process ends | At once |
+| It hangs between two statements of a change | After three (3) seconds |
+| It hangs between two statements of a bundle release | After fifteen (15) seconds |
+| Its machine or its network is gone | After fifteen (15) seconds |
+| Its process freezes exactly while it sends a large statement, for example through `docker pause` | With Postgres 17 or newer, a change ends after thirty (30) seconds. With Postgres 15 and 16, and in a bundle release, it ends when you end the process |
+
+In the last case the machine still answers, so Postgres waits for the rest of the statement. If you cannot find the process, this statement shows its address and ends its connection. Run it as the superuser or as the user of p2p-m:
+
+```sql
+SELECT client_addr, pg_terminate_backend(pid) FROM pg_stat_activity
+WHERE datname = 'p2p' AND application_name = 'p2p-m' AND state = 'active'
+    AND wait_event = 'ClientRead' AND query_start < now() - interval '30 s';
+```
+
+It can also hit a very large change that arrives at this moment. Its program then gets a 503, and sends the change again.
