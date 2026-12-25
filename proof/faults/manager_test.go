@@ -181,7 +181,7 @@ func (p *pair) watch(t *testing.T, done chan struct{}, callers int) {
 	}
 }
 
-func TestManagerReadsADamagedRootOnce(t *testing.T) {
+func TestADamagedRootStopsNoManager(t *testing.T) {
 	t.Parallel()
 	p := managed(t)
 	newest := p.manager.Release()
@@ -194,16 +194,15 @@ func TestManagerReadsADamagedRootOnce(t *testing.T) {
 		return lab.Act{Change: func(reply *lab.Reply) { reply.Body = reply.Body[:len(reply.Body)/2] }}
 	})
 	p.manager.Restart()
-	p.manager.WaitHealth("not_ready", lab.OtherBundle)
-	call := lab.Call{Method: http.MethodPost, Path: "/v1/apps", Body: lab.Settings{"name": "refused"}}
-	if answer := p.manager.Call(call); answer.Status != http.StatusServiceUnavailable {
-		t.Errorf("a p2p-m that stopped answers %d %s", answer.Status, answer.Body)
-	}
+	p.manager.WaitHealth("degraded", "p2p-m cannot reach the storage.")
+	waiting := p.manager.NewApp("one-more")
 	if got, err := p.ask("nobody"); err != nil || got.bundle.String() != newest {
 		t.Errorf("the node gives %+v %v, wanted an answer from %s", got, err, newest)
 	}
 	p.manager.Storage.Open()
 	p.manager.WaitHealth("healthy")
-	p.manager.NewApp("one-more")
 	p.node.WaitBundle(p.manager.Release())
+	if answer := p.manager.Call(lab.Call{Method: http.MethodGet, Path: "/v1/apps/" + waiting.ID, Credential: waiting.Secret}); answer.Status != http.StatusOK {
+		t.Errorf("the change from before the repair answers %d %s", answer.Status, answer.Body)
+	}
 }

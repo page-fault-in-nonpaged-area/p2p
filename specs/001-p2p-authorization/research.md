@@ -4,7 +4,7 @@ This document says what we chose, why, what we left out, and what nobody has che
 
 - "Measured" means that a program ran. "Calculated" means that a program or a person computed it. "Read" means that it comes from a page or from source code. Everything else is a judgement.
 - All measurements are from 2026-12-22 to 2026-12-24. The older ones ran on a shared Linux machine with 20 processors and 17 GB of memory. The tests of the finished code run on a second shared machine with 20 processors. Other work ran on both at the same time, so all times are rough.
-- "Finished" means that a part of p2p is built and tested. Both complete programs run. The finished p2p-m keeps its state in files of its own. With Postgres (section 8), only test programs have run. A time or size in the specification is a target until `proof/RESULTS.md` has a result for it.
+- "Finished" means that a part of p2p is built and tested. Both complete programs run, and p2p-m keeps its state in Postgres (section 8). A time or size in the specification is a target until `proof/RESULTS.md` has a result for it.
 - `decisions.md` has the reasons for the rules of p2p itself. This document has the reasons for how we build it.
 
 | # | Subject | Decision | Exact rules in |
@@ -357,7 +357,7 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | OPA Control Plane | Normal tables with tables between them. A data document is one row for each path, as bytes. Tokens as SHA-256, other secrets in clear. It builds bundles every 30 seconds and puts them into S3 | None found |
 | OpenFGA, SpiceDB | One row for each relationship. Models as bytes | None found in the files that we read |
 
-**What ran.** All measurements of this chapter come from test programs and scripts on a real Postgres in Docker. They are not the code of p2p-m. "Final tables" are those of [database.sql](./contracts/database.sql). The other runs had an earlier form of them.
+**What ran.** All measurements of this chapter come from test programs and scripts on a real Postgres in Docker, from the time before we built p2p-m on it. [proof/RESULTS.md](../../proof/RESULTS.md), section 5, has the numbers of the finished p2p-m. "Final tables" are those of [database.sql](./contracts/database.sql). The other runs had an earlier form of them.
 
 *Rows against blocks.* Our first design kept the entries in blocks of up to 4,096. Postgres 17.12 and 18.7, with an earlier form of the tables. The test program made its own checks of each change:
 
@@ -410,10 +410,8 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | A message broker for bundles | Changes arrive at once | Nodes and p2p-m must meet only in the storage (principle IV) |
 
 **Not verified**
-- The rules of p2p-m on these tables, and SC-005 with an upload that comes after the answer. 8 to 9 seconds at most for a small change is calculated.
-- A change by hand on its whole way to a node, and an entry that does not fit its contract and holds back the bundle release.
-- A user with these rights on Aurora or Cloud SQL, a proxy for connections such as PgBouncer, and Postgres 19.
-- The stop of p2p-m because of another bundle, its 60 seconds, and the search for missing files. They ran only in a model, a program in Python without Postgres and without a storage.
+- A user with these rights on Aurora or Cloud SQL, and Postgres 19.
+- A Postgres with a second server behind it, a loss of power, and an update from one release of p2p-m to the next.
 - A superuser of the database can switch off the triggers and the log. Nothing in p2p prevents this.
 
 ## 9. Signature envelope
@@ -708,9 +706,6 @@ Tests of other packages use a storage in memory behind the interface of the doma
 | Memory for each entry of the final block | with the engine | Keep the measured layout with `[]byte` |
 | p2p-d against OPA with TLS and records, ten rounds | on a quiet machine | A profile first. The largest part decides what changes |
 | 404, 409, and 429 on real R2 and S3 | before the first release | Correct the rules in `storage-format.md`, section 8 |
-| SC-005 with the upload after the answer | with the finished p2p-m on Postgres | A new target from the project owner, or a faster upload |
-| Changes each second, and the time that a large change holds up the others, with all rules of p2p-m | with the finished p2p-m on Postgres | A lower limit for large changes |
-| One run against Garage, which has no conditional PUT | with the finished p2p-m on Postgres | Correct the rules in `storage-format.md`, section 8 |
 | Memory of a real node with the content of SC-011, on a quiet machine and with records that wait. The first run needed 895 MB (section 4) | with the proof over both programs | Another memory limit, or smaller compiled policies |
 | Time of one PUT and one DELETE to real R2 and S3, for SC-005 | with real storage | More requests at the same time, or larger parts |
 | 13 seconds for an empty node with the 40,934 files of SC-011 | with real storage. `proof`, `TestStorage`, gives the time of one request | More downloads at the same time, or larger parts |

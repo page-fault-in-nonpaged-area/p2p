@@ -871,7 +871,7 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 
 **What it costs.**
 
-- To store 1,000,000 entries takes about 14 seconds. p2p-m does this before the change takes its turn, so other changes do not wait for it.
+- To store 1,000,000 entries takes about 16 seconds. p2p-m does this before the change takes its turn, so other changes do not wait for it.
 - The tables cannot check everything. They refuse an unknown lock, a wrong key, and another text in a stored policy file. They do not check an entry against its contract, or a limit. The bundle release checks the contract. One wrong entry that somebody made by hand holds back the bundle for everybody. The health check says so, and the table `bundle_release` names the lock, the version, the data set, and the key.
 - After a change by hand of a version, a data set, or an entry, every revision from before is `outdated`. Programs then read their revision again.
 
@@ -895,7 +895,7 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 
 **What it costs.**
 
-- After a 200, the nodes can still let somebody in for some seconds. The limit of ten seconds in SC-005 is harder to keep, because the upload now comes after the answer. We calculated 8 to 9 seconds at most for small changes, and have not measured it.
+- After a 200, the nodes can still let somebody in for some seconds. The limit of ten seconds in SC-005 is harder to keep, because the upload now comes after the answer. On the test machine, a small change reached all of 100 nodes within 6.1 seconds. Before Postgres, it was 5.1.
 - While the storage is away, access that was taken away works on the nodes without a time limit. p2p-m says after 31 seconds that the bundle release is late.
 - A large change holds back the smaller ones after it, because one bundle has all changes up to its number.
 
