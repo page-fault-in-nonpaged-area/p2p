@@ -951,7 +951,7 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 
 **The other way.** A lock on each lock of p2p would let several changes run at the same time. Then the numbers would not say which changes a bundle has, and each limit over several locks would need a rule of its own.
 
-**What it costs.** The time under this lock sets how many changes are possible for all teams together. With the final tables and without the rules of p2p-m, a test reached 614 small changes each second. The project owner asked for about 100 requests. A large change makes the others wait: after a replacement of 1,000,000 entries for 0.8 seconds. A person who forgets to end a transaction with SQL stops all changes for 15 seconds, and then Postgres ends it.
+**What it costs.** The time under this lock sets how many changes are possible for all teams together. With the final tables and without the rules of p2p-m, a test reached 614 small changes each second. The finished p2p-m makes 189. The project owner asked for about 100 requests. A large change makes the others wait: after a replacement of 1,000,000 entries for 0.8 seconds. A person who forgets to end a transaction with SQL stops all changes for 15 seconds, and then Postgres ends it.
 
 ### An older release works with newer tables
 

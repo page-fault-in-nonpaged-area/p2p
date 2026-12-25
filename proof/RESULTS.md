@@ -14,7 +14,7 @@ What the tests showed for each success criterion of [spec.md](../specs/001-p2p-a
 - **Speed:** In all five checks, p2p-d answered about three to four times as many questions each second as OPA in the fastest setup that we found. This is no proof for SC-001 yet: three of ten rounds ran, and OPA differed from itself by much more than 5%.
 - **Reliability:** p2p-d gave no wrong answer in any fault, and never crashed. SC-002 is still open, because it wants ten rounds of each fault, and most faults ran one time. In 15 of 18 rows, p2p-d meets the targets (section 4).
 - **Delivery:** small changes reached 100 nodes within 6.1 seconds. The replacement of a data set of 100,000 entries needed 13.3 seconds, and 10 are allowed. The test machine is too small for 100 nodes: with 20 nodes, it took 6.6 seconds at most.
-- **p2p-m on Postgres:** it serves 100 requests each second, alone and with three p2p-m on one database. No kill, no freeze, and no outage of the database cost a confirmed change (section 5).
+- **p2p-m on Postgres:** it serves 100 requests each second, alone and with three p2p-m on one database. At most, it made 189 small changes each second. No kill, no freeze, and no outage of the database cost a confirmed change (section 5).
 - **Not tried:** a real storage such as R2 or S3. All tests use a test server for S3, except one small run against Garage (sections 6 and 7).
 
 **Two (2) points need the project owner:**
@@ -29,7 +29,7 @@ What the tests showed for each success criterion of [spec.md](../specs/001-p2p-a
 | SC-002 reliability | `faults`, `TestCompare`, section 4 | **Open.** No wrong answer and no crash in any fault. Against OPA, one to six rounds ran, not ten. In 15 of 18 rows, p2p-d meets the targets. In the other three, it answers 0.03 to 0.05 seconds later than OPA after a start |
 | SC-003 mistake of a team | `faults`, `TestMistakeOfOneTeam`, with `-long -alone` | **Passed.** 12.2 million questions in ten minutes, all right, the longest after 42 ms. The limit is 200 ms |
 | SC-004 never open by accident | The tests of `pkg/guard` in p2p-d, and `e2e`, `TestEveryReasonOfTheGuard`, with both real programs | **Passed.** The block stayed closed in all 182 failure cases of the package, and for every reason that a real node or a false one can cause |
-| SC-005 delivery | `e2e`, `TestDeliveryToAHundredNodes` | **Open.** Three rounds of each part. The limit for 99% of the nodes is 10 seconds. Each small change reached 100 nodes within 6.1 seconds. The replacement of 100,000 entries reached 99% of them after 13.1 to 13.3 seconds: it costs each node 1.6 seconds of work, and the machine has 20 processors for 100 nodes. While another app wrote 100 MiB in each minute, only 74 nodes fitted into the memory. Small changes then needed 7.4 seconds at most, and the replacement 19.0 to 23.7, because each node had 3.5 seconds of work. With 20 nodes, so with one processor for each, the replacement reached all of them within 6.3 seconds, and within 6.6 while another app wrote 146 MiB in each minute |
+| SC-005 delivery | `e2e`, `TestDeliveryToAHundredNodes` | **Open.** Three rounds of each part. The limit for 99% of the nodes is 10 seconds. Each small change reached 100 nodes within 6.1 seconds. The replacement of 100,000 entries reached 99% of them after 13.1 to 13.3 seconds: it costs each node 1.6 seconds of work, and the machine has 20 processors for 100 nodes. While another app wrote 100 MiB in each minute, only 74 nodes fitted into the memory. Small changes then needed 7.4 seconds at most, and the replacement 19.0 to 23.7, because each node had 3.5 seconds of work. With 20 nodes, so with one processor for each, the replacement reached all of them within 6.3 seconds, and within 6.6 while another app wrote 140 MiB in each minute |
 | SC-006 cut off | `TestANodeThatIsCutOffForADay` in p2p-d, and `faults`, `TestCutOff` | **Passed with a simulated clock:** 24 hours and two (2) restarts. The real program was cut off for two (2) minutes |
 | SC-007 taking access away | `e2e`, `TestTakingAccessAway` | **Passed with two (2) nodes.** One change is enough, also for several versions. In the test of SC-005, the removal of one entry reached 100 nodes within 6.0 seconds |
 | SC-008 secrets | `e2e`, `TestNoSecretAnywhere`. `TestSearchFindsEveryForm` shows that the search finds each form of a secret | **Passed**, five (5) times. Nothing found in 4 MB of answers, logs, records, files, and requests to the storage. One more run ended before its search: many other checks ran on the machine, and the health check of p2p-m did not answer within one (1) second |
@@ -164,6 +164,16 @@ Since 2026-12-24, p2p-m keeps everything in Postgres. Before, it kept its state 
 
 Three p2p-m need longer for the storage. If another p2p-m sent the last bundle, the next one waits a second, so that no older bundle can arrive after a newer one.
 
+**The highest rate.** The same data, and 1, 10, or 40 clients that send the next request at once after each answer, for 20 seconds each. Every request succeeded.
+
+| | One p2p-m | Three p2p-m on one database |
+|---|---|---|
+| Changes of one entry, each second | 189 | 165 |
+| The same, median with 10 clients | 50 ms | 54 ms |
+| Reading a lock, each second | 508 | 553 |
+
+More p2p-m do not make changes faster, because all changes go one after the other through one row of the database. They help if one of them fails.
+
 **Large changes and answers.** The same machine, one p2p-m, while 50 small requests arrived each second.
 
 | What | Time | Highest memory of p2p-m | What the small changes of others noticed |
@@ -207,10 +217,10 @@ Before we set a memory limit for the Go runtime, the last row needed 3.1 GB, and
 | Two threads that use the same memory at the same time | the race detector of Go, over all tests of both programs, also with Postgres | nothing found |
 | Known weaknesses in the libraries | `govulncheck ./...` in both programs, the guard, and the proof | none (database of 2026-12-16) |
 
-**Which programs had which test.** The programs above ran all tests of both repositories, the tests in `e2e` and `faults`, the guide, both images, the random kills, both comparisons with the p2p-m before Postgres, and SC-005 with 20 nodes. These ran earlier:
-- **The race detector over all tests**, on 2026-12-25, with p2p-d `840158f` and p2p-m `796722e`. It ran again over every package whose program code changed after that.
+**Which programs had which test.** The programs above ran all tests of both repositories, the tests in `e2e` and `faults`, the guide, both images, the random kills, both comparisons with the p2p-m before Postgres, the highest rate in section 5, and SC-005 with 20 nodes. These ran earlier:
+- **The race detector over all tests**, on 2026-12-25, with p2p-d `840158f` and p2p-m `796722e`. It ran again over the packages that changed after that, and in the Postgres adapter over the tests of the changed part.
 - **SC-005 with 100 nodes, and the row "Everything large at the same time" of section 5**, on 2026-12-25, with p2p-m `55c6405`. After that, a last review found four (4) small mistakes in answers about large locks, and we repaired them.
-- **The other parts of section 5**, on 2026-12-24 and 2026-12-25, while we repaired what they found.
+- **The other parts of section 5, except the highest rate**, on 2026-12-24 and 2026-12-25, while we repaired what they found.
 - **Section 3, and the comparison with OPA in section 4**, on 2026-12-23, with p2p-d `e9cf23d`. The parts `rules` and `memory` and most faults had p2p-d `f8b5418`. Since then, only this changed in p2p-d: a batch of records that somebody else already sent does not mix with the next one, entries become a file faster, and code went away that only the earlier p2p-m used.
 - **SC-003, and the long search of SC-012**, on 2026-12-23, with p2p-d `1454ca1`.
 
