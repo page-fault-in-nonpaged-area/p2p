@@ -822,7 +822,7 @@ Waits for: `postgres-state`, `postgres-operations`, `postgres-host`
 
 Waits for: `postgres-service`
 
-- [ ] T064 [P] Add Postgres to the examples in `p2p-m/deploy/`, for Docker Compose and for Kubernetes with several p2p-m, and write in `p2p-m/docs/` how to set up the database, make a backup, restore it, and give a person the rights for a repair.
+- [X] T064 [P] Add Postgres to the examples in `p2p-m/deploy/`, for Docker Compose and for Kubernetes with several p2p-m, and write in `p2p-m/docs/` how to set up the database, make a backup, restore it, and give a person the rights for a repair.
   - Lane: postgres-image
   - After: T063
   - Files: `p2p-m/deploy/`, `p2p-m/docs/`, `p2p-m/README.md`, `p2p-m/AGENTS.md`, `p2p-m/make/`, `p2p-m/Makefile`
@@ -841,7 +841,7 @@ Waits for: `postgres-service`
   - Covers: FR-049, FR-056, FR-059, FR-066, SC-005, SC-007, SC-008, SC-010
   - Read: `quickstart.md`; `contracts/commands.md` 1.8 and 3
   - Proof: `go -C p2p/proof test -count=1 ./e2e`; `python3 p2p/specs/001-p2p-authorization/tools/quickstart.py`
-- [ ] T066 [P] Send the same random requests to the p2p-m before this phase and to the new one, over HTTP, and write the numbers and every difference into `p2p/proof/RESULTS.md`. Only the differences that `decisions.md` names under "p2p-m on Postgres" can appear. The program for it is needed one time, so it stays outside of the repositories.
+- [X] T066 [P] Send the same random requests to the p2p-m before this phase and to the new one, over HTTP, and write the numbers and every difference into `p2p/proof/RESULTS.md`. Only the differences that `decisions.md` names under "p2p-m on Postgres" can appear. The program for it is needed one time, so it stays outside of the repositories.
   - Lane: postgres-together
   - After: T065
   - Files: `p2p/proof/RESULTS.md`
@@ -853,7 +853,7 @@ Waits for: `postgres-service`
 
 Waits for: `postgres-image`, `postgres-together`
 
-- [ ] T067 Attack the finished p2p-m with `p2p/proof/faults/`: a kill at each step, several p2p-m, one of them that hangs, a storage that is away or restored, a change by hand up to a node, an entry that does not fit its contract, and 100 requests each second. Each mistake gets a test that failed before its repair.
+- [X] T067 Attack the finished p2p-m with `p2p/proof/faults/`: a kill at each step, several p2p-m, one of them that hangs, a storage that is away or restored, a change by hand up to a node, an entry that does not fit its contract, and 100 requests each second. Each mistake gets a test that failed before its repair.
   - Lane: postgres-attack
   - After: T064, T066
   - Files: `p2p/proof/faults/`, `p2p-m/internal/p2p-m/`
@@ -861,7 +861,7 @@ Waits for: `postgres-image`, `postgres-together`
   - Read: `spec.md` Faults for SC-002; `contracts/storage-format.md` 8.5 and 8.6
   - Proof: `go -C p2p/proof test -count=1 ./faults`
   - Kind: exclusive
-- [ ] T068 Measure changes each second, the time that a large change holds up the others, the memory, and the delivery to the nodes, and run p2p-m one time against Garage. Write the results into `p2p/proof/RESULTS.md`.
+- [X] T068 Measure changes each second, the time that a large change holds up the others, the memory, and the delivery to the nodes, and run p2p-m one time against Garage. Write the results into `p2p/proof/RESULTS.md`.
   - Lane: postgres-attack
   - After: T067
   - Files: `p2p/proof/RESULTS.md`
