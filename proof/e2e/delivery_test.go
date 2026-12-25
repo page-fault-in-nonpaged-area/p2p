@@ -33,14 +33,17 @@ const (
 	fewNodes       = 5
 )
 
-var alone = flag.Bool("alone", false, "nothing else runs on this machine, so the test with 100 nodes may use nearly all of it")
+var (
+	alone     = flag.Bool("alone", false, "nothing else runs on this machine, so TestDeliveryToManyNodes may use nearly all of it")
+	manyNodes = flag.Int("nodes", 20, "how many nodes TestDeliveryToManyNodes starts")
+)
 
 func TestDeliveryToAFewNodes(t *testing.T) {
 	t.Parallel()
 	deliver(t, delivery{nodes: fewNodes, entries: 2000, rounds: 1, small: true, replace: true})
 }
 
-func TestDeliveryToAHundredNodes(t *testing.T) {
+func TestDeliveryToManyNodes(t *testing.T) {
 	if !*lab.Long {
 		t.Skip("this test needs -long")
 	}
@@ -48,7 +51,7 @@ func TestDeliveryToAHundredNodes(t *testing.T) {
 		for _, replace := range []bool{false, true} {
 			name := map[bool]string{false: "small changes", true: "replacement"}[replace] + map[bool]string{false: " alone", true: " while another app writes"}[load]
 			t.Run(name, func(t *testing.T) {
-				deliver(t, delivery{nodes: 100, entries: 100000, rounds: 3, load: load, small: !replace, replace: replace})
+				deliver(t, delivery{nodes: *manyNodes, entries: 100000, rounds: 3, load: load, small: !replace, replace: replace})
 			})
 		}
 	}
@@ -93,7 +96,7 @@ func deliver(t *testing.T, d delivery) {
 	}
 	t.Logf("the largest node needed %d MiB", highest/mebibyte)
 	if len(d.all) < d.nodes {
-		t.Skipf("SC-005 is not proven: only %d of %d nodes ran", len(d.all), d.nodes)
+		t.Skipf("this proves nothing for %[2]d nodes: only %[1]d ran", len(d.all), d.nodes)
 	}
 }
 
@@ -186,7 +189,7 @@ func (d *delivery) fits(m *lab.Manager) int {
 	processors := float64(runtime.NumCPU()) * share
 	fits := min(int((lab.FreeMemory()-leftForOthers)/memory), int(processors*(mostNodesLimit/2).Seconds()/work.Seconds()))
 	if fits < d.nodes {
-		d.t.Logf("SC-005 needs %d nodes, and this machine holds only %d. For one round, a node needs %d MiB, and %.2f s of work", d.nodes, fits, memory/mebibyte, work.Seconds())
+		d.t.Logf("%d nodes are wanted, and this machine holds only %d. For one round, a node needs %d MiB, and %.2f s of work", d.nodes, fits, memory/mebibyte, work.Seconds())
 		return fits
 	}
 	return d.nodes

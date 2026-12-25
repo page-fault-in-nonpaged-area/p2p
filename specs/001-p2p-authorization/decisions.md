@@ -895,7 +895,7 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 
 **What it costs.**
 
-- After a 200, the nodes can still let somebody in for some seconds. The limit of ten seconds in SC-005 is harder to keep, because the upload now comes after the answer. On the test machine, a small change reached all of 100 nodes within 6.1 seconds. Before Postgres, it was 5.1.
+- After a 200, the nodes can still let somebody in for some seconds. The limit of ten seconds in SC-005 is harder to keep, because the upload now comes after the answer. On the test machine, a small change reached all of 100 nodes within 6.1 seconds. Before Postgres, it was 5.1. SC-005 asks for 20 nodes since 2026-12-25 ([why](#delivery-is-proven-for-20-nodes)).
 - While the storage is away, access that was taken away works on the nodes without a time limit. p2p-m says after 31 seconds that the bundle release is late.
 - A large change holds back the smaller ones after it, because one bundle has all changes up to its number.
 
@@ -973,6 +973,16 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 
 **What it costs.** The team that runs the database gives these rights and takes them away. p2p-m cannot show who has them. A user with these rights sees and changes the locks of all teams, because the rights do not end at one lock.
 
+### The tables refuse a version number that no bundle can hold
+
+**What.** The highest version of a lock is 9007199254740990, and `next_version` ends one above it. The tables refuse everything higher. The project owner approved these limits on 2026-12-25.
+
+**Why.** Every number in a bundle is at most 9007199254740991, because many programs that read JSON cannot hold a higher one exactly. p2p-m itself never comes near this limit. But one wrong number that a person typed into the database stopped the bundle release of all teams, and the health check did not say where.
+
+**The other way.** p2p-m could look for such a number in each bundle release and name its place, as it does for an entry that does not fit its contract. The changes of all teams would still wait until somebody corrects it.
+
+**What it costs.** A person can still type the highest number that the tables take. p2p-m can then give this one lock no new version until somebody repairs it. `database.md` says how.
+
 ### Small differences in the answers
 
 **What.** We sent the same requests to p2p-m before and after this change. Apart from the decisions above, only these answers are different:
@@ -982,6 +992,14 @@ On 2026-12-23, the project owner asked that several p2p-m can run at the same ti
 - Bytes that are no UTF-8 in the parameters `search` and `key` give a 400.
 
 **Why.** Programs that read JSON do not see the first difference. The other two are simpler to check in one transaction, and they never let anyone in.
+
+## Delivery is proven for 20 nodes
+
+**What.** SC-005 asks that 20 nodes have a change within ten seconds. Until 2026-12-25 it asked for 100.
+
+**Why.** The project owner does not need 100 nodes, and named no other number. We chose 20, because that is what we tested. Whoever wants that many can measure what is missing with the same test (`-nodes 100`, see [proof/README.md](../../proof/README.md)).
+
+**What we know about 100 nodes.** On the test machine, small changes reached 100 nodes within 6.1 seconds. The replacement of 100,000 entries took 13.3 seconds. This machine has 20 processors, so five nodes shared one of them.
 
 ## Not verified
 

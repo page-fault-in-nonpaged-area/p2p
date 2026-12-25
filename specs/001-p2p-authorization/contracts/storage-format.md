@@ -373,7 +373,7 @@ The bundle is a pure function of the tables in `database.sql` at one (1) moment.
 - Everything else stays in the database: names, descriptions, metadata, waiting requests, shared policies, marks of removed keys, and all other digests (FR-019, FR-049). A node never sees it.
 - A data set that nobody has filled can have single entries. The bundle leaves out the whole data set.
 - p2p-m writes a contract and a value in canonical form (section 2.1). A space or another order of fields that a person wrote by hand thus changes nothing in the bundle.
-- `highest_version` and `next_version` of a lock are two (2) numbers. A publication gives the version the number `next_version`. Then `highest_version` is this number, and `next_version` is one (1) more. A new series adds one hundred (100) to `next_version`, although nobody ever had the numbers in between (section 8.8).
+- `highest_version` and `next_version` of a lock are two (2) numbers. A publication gives the version the number `next_version`. Then `highest_version` is this number, and `next_version` is one (1) more. A new series adds one hundred (100) to `next_version`, although nobody ever had the numbers in between (section 8.8). The highest version is 9007199254740990, and `next_version` is never higher than 9007199254740991 (section 2.1).
 - **A person can add a version with a number above `highest_version` by hand.** Then the highest number that exists counts as `highest_version`, and `next_version` is at least one (1) more. p2p-m does this each time it loads a lock, and each time it makes a bundle. So such a version does not stop the bundle release.
 
 ## 7. Numbers and revisions
@@ -594,7 +594,7 @@ No change is ever lost, because the database has each one before p2p-m answers. 
 **p2p-m begins a new series by itself, and only in the cases of the sections 8.5 and 8.7.** One (1) transaction does all of this:
 
 - The series and the count change as in section 7.1.
-- `next_version` of every lock goes up by one hundred (100). Reason: after a backup, a node can already have the next number for another policy (FR-035).
+- `next_version` of every lock goes up by one hundred (100), but not above 9007199254740991. Reason: after a backup, a node can already have the next number for another policy (FR-035).
 - The database has no `root`, and `released` is 0. The next bundle release thus uploads every file.
 - The log of changes gets the record `series_started` (`records.md`, section 3.2).
 

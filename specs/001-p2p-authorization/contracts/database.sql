@@ -28,7 +28,8 @@ CREATE TABLE locks (
     highest_version bigint NOT NULL DEFAULT 0,    -- highest number that this lock ever had
     next_version    bigint NOT NULL DEFAULT 1,    -- a deleted number never comes back
     created_at      timestamptz NOT NULL DEFAULT now(),
-    CHECK (highest_version >= 0 AND next_version > highest_version)
+    -- No bundle can hold a higher number.
+    CHECK (highest_version >= 0 AND next_version > highest_version AND next_version <= 9007199254740991)
 );
 
 -- Which app may do what with which lock.
@@ -62,7 +63,7 @@ CREATE TABLE policy_files (
 
 CREATE TABLE policy_versions (
     lock_id          text COLLATE "C" NOT NULL REFERENCES locks ON DELETE CASCADE,
-    version          bigint NOT NULL CHECK (version > 0),
+    version          bigint NOT NULL CHECK (version BETWEEN 1 AND 9007199254740990),
     policy_sha256    bytea NOT NULL REFERENCES policy_files,
     contract         json NOT NULL,
     description      text NOT NULL CHECK (char_length(description) BETWEEN 1 AND 4000),

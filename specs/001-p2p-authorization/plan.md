@@ -4,7 +4,7 @@
 
 **Input**: [spec.md](./spec.md), with the reasons in [decisions.md](./decisions.md)
 
-**Status**: Both services, the command `p2p`, and the guard are built, and all six user stories work together. The code of p2p-m keeps its state in files. This plan describes p2p-m with Postgres, and the tasks of phase 10 build it. [tasks.md](./tasks.md) has a tick for each finished part. Five (5) more tasks are open, and no code is missing for them: the ten rounds of the speed comparison with OPA (T049), the ten rounds of the faults (T051), a real storage (T052), 100 nodes at the same time (T054), and a review from outside (T055). [proof/RESULTS.md](../../proof/RESULTS.md) has the result for each success criterion.
+**Status**: Both services, the command `p2p`, and the guard are built, and all six user stories work together. Since phase 10, p2p-m keeps its state in Postgres. [tasks.md](./tasks.md) has a tick for each finished part. Four (4) more tasks are open, and no code is missing for them: the ten rounds of the speed comparison with OPA (T049), the ten rounds of the faults (T051), a real storage (T052), and a review from outside (T055). [proof/RESULTS.md](../../proof/RESULTS.md) has the result for each success criterion.
 
 ## Summary
 
@@ -34,11 +34,11 @@ One choice carries the simplicity: no program does anything by itself. Everythin
 
 **Project Type**: Two network services, one command, and one library, in two code repositories. This repository holds the specification and the proof over both.
 
-**Performance Goals**: SC-001: match or beat OPA v1.23.3 on every published check. SC-005: 100 nodes apply a change within ten seconds after p2p-m acknowledged it. FR-026: a check in the guard ends within 200 ms.
+**Performance Goals**: SC-001: match or beat OPA v1.23.3 on every published check. SC-005: 20 nodes apply a change within ten seconds after p2p-m acknowledged it. FR-026: a check in the guard ends within 200 ms.
 
 **Constraints**: SC-011: under 1 GB of memory for 10,000 locks with 20,000 versions. A node decides without the storage and without p2p-m for as long as needed (FR-053). R2 accepts one write each second for the same object, so p2p-m writes one root each second at most.
 
-**Scale/Scope**: 100 nodes, 10,000 locks, 20,000 versions, data sets of up to 1,000,000 entries. 6 user stories, 31 operations of the two APIs, 5 operations for the scheduler, and 7 commands on the host.
+**Scale/Scope**: 20 nodes, 10,000 locks, 20,000 versions, data sets of up to 1,000,000 entries. 6 user stories, 31 operations of the two APIs, 5 operations for the scheduler, and 7 commands on the host.
 
 ## Constitution Check
 

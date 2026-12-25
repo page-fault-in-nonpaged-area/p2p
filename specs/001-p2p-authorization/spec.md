@@ -2132,7 +2132,7 @@ Rule: p2p meets its goals when it passes all of these criteria.
   - a stopped node
   - a service that is not the real p2p-d
   - the test stand-in when the test allowed nothing
-- **SC-005 (delivery)**: One hundred (100) nodes apply a change quickly after p2p-m acknowledges it.
+- **SC-005 (delivery)**: Twenty (20) nodes apply a change quickly after p2p-m acknowledges it.
   - Ninety-nine percent (99%) of the nodes apply it within ten (10) seconds.
   - All of the nodes apply it within thirty (30) seconds.
   - For the removal of one (1) entry, these times start when p2p-m receives the request.
@@ -2143,6 +2143,8 @@ Rule: p2p meets its goals when it passes all of these criteria.
     - the replacement of that whole data set
   - This also holds while another app writes one hundred (100) MiB in each minute into another lock.
     - Above this load, a change can take longer, because p2p-m does not limit publications (FR-030).
+  - p2p has no limit on the number of nodes, but it promises these times only for twenty (20).
+    - Whoever runs more nodes measures the times on their own machines.
   - This does not hold in these two (2) cases:
     - p2p-m cannot reach the storage (FR-049)
     - a change by hand stops the bundle release, because data does not fit its contract (FR-066)

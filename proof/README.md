@@ -28,10 +28,10 @@ export P2P_TEST_DATABASE='postgres://p2p_m:try@127.0.0.1:5432/postgres?sslmode=d
 ```
 go test ./lab ./e2e/...           # 2 to 3 minutes
 go test ./e2e -long -timeout 60m  # also waits until the files of deleted versions are gone
-go test ./e2e -long -alone -run TestDeliveryToAHundredNodes -timeout 60m -v  # SC-005. Only on a quiet machine
+go test ./e2e -long -alone -run TestDeliveryToManyNodes -timeout 60m -v  # SC-005 with 20 nodes. Only on a quiet machine
 ```
 
-- The test with 100 nodes needs 17 GB of free memory, and about 45 processors. A replaced data set of 100,000 entries costs each node up to two (2) seconds of processor time, and all nodes do this work at the same time.
+- `-nodes 100` runs SC-005 with 100 nodes. This needs 17 GB of free memory, and about 45 processors. A replaced data set of 100,000 entries costs each node up to two (2) seconds of processor time, and all nodes do this work at the same time.
 - On a smaller machine, it starts as many nodes as fit, says how many, and skips the result. Without `-alone`, it uses only a tenth of the processors.
 - Every program listens only on addresses of the own machine that begin with `127.`, and every file is in a temporary folder.
 - Between p2p-m and Postgres stands a gate of the lab. It speaks TLS, has a password of its own, and can cut a connection or lose the end of a transaction. So the tests can prove 504 and the search for the password.

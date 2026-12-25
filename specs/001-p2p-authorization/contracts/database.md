@@ -53,7 +53,8 @@ SELECT i.count, r.released, r.problem, r.problem_detail FROM installation i, bun
 - an access that does not exist, or a second access of one (1) app to one (1) lock
 - a reference to an app, a lock, a version, or a policy file that is not there
 - the deletion of the current version
-- a `next_version` that is not higher than `highest_version`
+- a version whose number is not from 1 to 9007199254740990. No bundle can hold a higher one
+- a `next_version` that is not higher than `highest_version`, or that is higher than 9007199254740991
 - a key that is empty, has an empty text, or is there two (2) times
 - a key with more than 2,600 bytes. Each of its texts counts eight (8) more
 - a contract or a value that is no JSON
@@ -65,6 +66,7 @@ SELECT i.count, r.released, r.problem, r.problem_detail FROM installation i, bun
 | An entry does not fit its contract, or a contract is no contract | **It makes no bundle release. The changes of all teams wait, also the end of an access.** The health check says so. The column `problem_detail` of `bundle_release` names the place, with the statement of section 2. A request that needs a contract that is none gets 503 with `not_ready`. After the correction, p2p-m goes on without help |
 | A contract does not fit its policy | Nothing. The nodes refuse this one (1) version, and their health check says so |
 | A version is higher than `highest_version` of its lock | It takes the highest number that exists as `highest_version`, and gives the next version a higher one. The bundle release goes on |
+| A lock has version 9007199254740990, or a `next_version` of 9007199254740991 | It can give this lock no new number. Each new version of this lock gets 503 with `not_ready`. Everything else goes on, also in this lock. To repair it, delete the wrong version. Then set `highest_version` to the highest number that is left, and `next_version` to a number that this lock never had |
 | A current version has a data set that is not filled | Nothing. A policy that reads this data set gives no decision, so the app keeps its block closed |
 | A lock has no owner | Nothing. Only the master key can then change the lock |
 | An app is over a limit | It refuses the next change that needs more space |

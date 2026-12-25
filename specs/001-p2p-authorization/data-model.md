@@ -162,7 +162,7 @@ Nothing else ends or replaces a secret, also not the master key (FR-046).
 | `Lock.versions` | list of versions | Sorted by number. Each number is there one (1) time | storage 2.2 |
 | `Lock.current_version` | number, optional | See section 6 | storage 4 (FR-064) |
 | `Lock.highest_version` | number | The highest number that the lock ever had, or 0. It never gets smaller. In a loaded document, or after a change by hand, it can be too low. In a loaded document it can also be missing. p2p then takes the highest number in `versions` | storage 6 and 10, D `Bundle` (FR-002, FR-035) |
-| `Lock.next_version` | number, 1 or more | Database only. Always higher than `Lock.highest_version`, also after a change by hand of a version. A new series adds 100 | storage 6 and 8.8 (FR-035, FR-056) |
+| `Lock.next_version` | number, 1 or more | Database only. Always higher than `Lock.highest_version`, also after a change by hand of a version. A new series adds 100. Never higher than 9007199254740991 | storage 6 and 8.8 (FR-035, FR-056) |
 | `Lock.created_at` | time | When the lock was created. Database only, and the API does not show it | tables |
 | `Lock.status` | text | Computed. `policy_required`, `data_required`, or `ready`, see below | M `LockSummary` (FR-031) |
 | `Lock.space` | number of bytes | Computed. For each of its versions: `Version.space`, plus the length of `Version.description` in bytes of UTF-8. If the lock has no owner, its own limit is `ManageSettings.limits_lock_space_per_app` | FR-030. How to count: **here** |
@@ -230,7 +230,7 @@ The rule "all filled" stays true after a switch, because a filled data set never
 
 | Field | Type | Rule | Source |
 |---|---|---|---|
-| `Version.version` | number, 1 or more | p2p-m gives it: the value of `Lock.next_version`. Never given again, also not after a deletion. A loaded document can name any number | M `VersionNumber`, storage 6 (FR-014, FR-035) |
+| `Version.version` | number, 1 or more | p2p-m gives it: the value of `Lock.next_version`, at most 9007199254740990. Never given again, also not after a deletion. A loaded document can name any number | M `VersionNumber`, storage 6 (FR-014, FR-035) |
 | `Version.description` | text | 1 to 4,000 characters. Never changes. Database only | M `PolicyForm` (FR-032) |
 | `Version.published_at` | time | When p2p-m made the publication. Database only | tables (FR-032) |
 | `Version.file` | reference | The policy file. Never changes | storage 4 (FR-035, FR-063) |

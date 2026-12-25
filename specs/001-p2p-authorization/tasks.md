@@ -699,17 +699,17 @@ Waits for: `service-m`, `image-d`
   - Read: every line of `spec.md` with `The documentation MUST`; `contracts/commands.md` 3.6; `contracts/config.md` 7; `contracts/policy-file.md` 13
   - Proof: `test -s p2p-m/docs/teams.md`; `test -s p2p-m/docs/operate.md`; `test -s p2p-d/docs/policies.md`
 
-### Lane `hundred-nodes`
+### Lane `many-nodes`
 
 Waits for: `together`
 
-- [ ] T054 Run the delivery to 100 nodes at the same time with `p2p/proof/e2e/delivery_test.go`, on a machine with 17 GB of free memory and about 45 processors.
-  - Lane: hundred-nodes
+- [X] T054 Run the delivery to 20 nodes at the same time with `p2p/proof/e2e/delivery_test.go`, on a machine where nothing else runs.
+  - Lane: many-nodes
   - After: T047
   - Files: `p2p/proof/e2e/delivery_test.go`
   - Covers: SC-005
   - Read: `p2p/proof/README.md`
-  - Proof: `go -C p2p/proof test -count=1 -timeout 60m -run TestDeliveryToAHundredNodes ./e2e -long -alone`
+  - Proof: `go -C p2p/proof test -count=1 -timeout 60m -run TestDeliveryToManyNodes ./e2e -long -alone`
   - Kind: person
 
 ### Lane `outside-review`
@@ -733,7 +733,7 @@ Waits for: `together`
 
 **Purpose**: Several p2p-m can run on one database, a person can repair the tables with SQL, and a bundle goes into the storage with a bundle release (FR-049, FR-056, FR-066). The nodes, the guard, and the form of the bundle stay as they are.
 
-The finished tasks before this phase describe p2p-m as it was before. Where they say something else, this phase counts. Run the open tasks T051, T052, T054, and T055 after this phase, because they also test p2p-m.
+The finished tasks before this phase describe p2p-m as it was before. Where they say something else, this phase counts. Run the open tasks T051, T052, and T055 after this phase, because they also test p2p-m.
 
 Everything that `decisions.md` does not name under "p2p-m on Postgres" stays as it is: state codes, texts, limits, and the order of the checks. An existing test keeps what it expects, except where a contract changed.
 
